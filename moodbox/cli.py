@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import wave
 
 import numpy as np
@@ -14,7 +15,13 @@ from .engine import MOODS, SR, compose
 
 
 def run(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="moodbox", description="Moodbox: генератор фоновой музыки по настроению")
+    # консоль Windows по умолчанию в cp1252/cp866 — кириллица и эмодзи иначе роняют print
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    ap =argparse.ArgumentParser(prog="moodbox", description="Moodbox: генератор фоновой музыки по настроению")
     ap.add_argument("--list", action="store_true", help="показать настроения")
     ap.add_argument("--render", metavar="MOOD", help="настроение, например show")
     ap.add_argument("--seed", default="default", help="зерно: то же зерно → тот же трек")

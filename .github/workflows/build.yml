@@ -1,4 +1,4 @@
-name: Windows build
+name: Build
 
 on:
   push:
@@ -11,7 +11,8 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  exe:
+    name: Windows exe
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,16 +23,85 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
-      - name: Smoke test (render a track)
-        run: python main.py --render show --seed ci --seconds 10 --out ci.wav
+      - name: Smoke test (render a track and its MIDI)
+        run: python main.py --render show --seed ci --seconds 10 --out ci.wav --midi ci.mid
       - name: Build exe
         run: pyinstaller --noconfirm --clean moodbox.spec
+      - name: Test the exe with a tiny sample pack
+        shell: pwsh
+        run: |
+          python -c "import json, os, numpy as np, soundfile as sf; d = 'ci_packs/test/tone'; os.makedirs(d); t = np.arange(44100) / 44100; sf.write(d + '/57.flac', (0.3 * np.sin(2 * np.pi * 220 * t) * np.exp(-3 * t)).astype('float32'), 44100); json.dump({'id': 'tone', 'en': 'Tone', 'kind': 'pluck', 'roles': ['lead'], 'moods': ['*'], 'samples': [{'file': '57.flac', 'root': 57}]}, open(d + '/inst.json', 'w')); json.dump({'id': 'test', 'name': {'en': 'Test'}}, open('ci_packs/test/pack.json', 'w'))"
+          $env:MOODBOX_INSTRUMENTS = "$PWD\ci_packs"
+          $p = Start-Process -Wait -PassThru -FilePath dist\Moodbox.exe -ArgumentList "--test-packs", "packs.txt"
+          Get-Content packs.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+          $p = Start-Process -Wait -PassThru -FilePath dist\Moodbox.exe -ArgumentList "--render", "think", "--seconds", "8", "--out", "exe.wav", "--midi", "exe.mid"
+          if ($p.ExitCode -ne 0 -or -not (Test-Path exe.wav) -or -not (Test-Path exe.mid)) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: Moodbox-windows
           path: dist/Moodbox.exe
-      - name: Release (on tag)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+
+  packs:
+    name: Instrument packs
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          files: dist/Moodbox.exe
+          python-version: "3.12"
+      - name: Install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fluidsynth fluid-soundfont-gm
+          pip install numpy scipy soundfile
+      - uses: actions/cache@v4
+        with:
+          path: build/pack-cache
+          key: pack-sources-${{ hashFiles('tools/build_packs.py') }}
+          restore-keys: pack-sources-
+      - name: Build packs
+        run: python tools/build_packs.py --out dist/packs
+      - name: Check every instrument plays
+        run: |
+          pip install -r requirements.txt
+          MOODBOX_INSTRUMENTS=build/packs QT_QPA_PLATFORM=offscreen python main.py --test-packs packs.txt
+          tail -1 packs.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moodbox-packs
+          path: dist/packs/*.zip
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [exe, packs]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/Moodbox.exe
+            out/moodbox-pack-*.zip
+          body: |
+            **Moodbox.exe** is the whole player: download it and run it, nothing to install.
+
+            The `moodbox-pack-*.zip` files are optional instrument packs. In the player open
+            **Instruments → Add pack…** and pick a zip (or unzip it into an `instruments` folder next to the exe).
+
+            | Pack | What's inside | License |
+            |---|---|---|
+            | `moodbox-pack-vsco2.zip` | Orchestra from VSCO 2 Community Edition: strings, brass, woodwinds, harp, mallets, timpani, percussion | CC0 |
+            | `moodbox-pack-fluidr3.zip` | 33 General MIDI instruments from FluidR3_GM: guitars, basses, sax, celesta, accordion, choir, synth leads… | MIT |
+            | `moodbox-pack-freesound.zip` | Effects from Freesound.org: gong, wind chimes, singing bowl, harp glissando, risers, applause | CC0 |
+
+            ---
+            **Moodbox.exe** — весь плеер: скачай и запусти, устанавливать ничего не нужно.
+            Файлы `moodbox-pack-*.zip` — дополнительные наборы инструментов: в плеере открой
+            **Состав → Добавить набор…** и выбери zip (или распакуй его в папку `instruments` рядом с exe).

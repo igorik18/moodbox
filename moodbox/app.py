@@ -1,17 +1,20 @@
-"""Запуск окна плеера."""
+"""Starting the player window."""
 from __future__ import annotations
 
 import sys
 
 
 def main() -> int:
+    from PySide6.QtCore import QSettings
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
+    from . import i18n
     from .resources import icon_path
     from .ui.main_window import MainWindow
 
-    if sys.platform == "win32":  # своя иконка в панели задач, а не иконка python.exe
+    i18n.set_lang(str(QSettings("Moodbox", "Moodbox").value("lang", "") or i18n.detect()))
+    if sys.platform == "win32":  # our own taskbar icon instead of python.exe's
         try:
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("moodbox.player")

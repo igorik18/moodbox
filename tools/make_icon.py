@@ -1,4 +1,4 @@
-"""Рисует иконку приложения: assets/icon.png и assets/icon.ico. Запуск: python tools/make_icon.py"""
+"""Draws the app icon: assets/icon.png and assets/icon.ico. Run: python tools/make_icon.py"""
 import os
 import sys
 

@@ -7,3 +7,6 @@ dist/
 *.mp3
 !docs/audio/*.mp3
 demo/
+instruments/
+ci_packs/
+*.mid

@@ -1,4 +1,4 @@
-"""Теория (лады, аккорды, последовательности) и настроения-палитры."""
+"""Theory (scales, chords, progressions) and the moods — palettes the composer picks from."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -17,7 +17,7 @@ Q = {
     "b9": [0, 4, 7, 10, 13], "six": [0, 4, 7, 9],
 }
 
-# Последовательности: [сдвиг корня от тоники, качество]. Каждая — четыре такта.
+# Progressions: [root offset from the tonic in semitones, chord quality]. Each is four bars.
 PROG = {
     "pop": [
         [(0, "maj"), (7, "maj"), (9, "min"), (5, "maj")], [(9, "min"), (5, "maj"), (0, "maj"), (7, "maj")],
@@ -50,8 +50,8 @@ PROG = {
         [(0, "maj"), (2, "maj"), (5, "maj"), (0, "maj")], [(0, "six9"), (5, "maj9"), (9, "min7"), (7, "sus4")],
         [(0, "maj"), (7, "maj"), (5, "maj"), (7, "maj")],
     ],
-    # --- шоу «Угадайка» ---
-    "quiz": [  # задорные телевизионные обороты
+    # --- the word-guessing show ---
+    "quiz": [  # perky TV game-show turns
         [(0, "maj7"), (9, "min7"), (2, "min7"), (7, "dom7")],      # I–vi–ii–V
         [(0, "maj"), (4, "dom7"), (5, "maj"), (5, "min")],         # I–III7–IV–iv
         [(0, "six"), (5, "maj7"), (2, "min7"), (7, "sus4")],
@@ -59,13 +59,13 @@ PROG = {
         [(0, "maj"), (10, "maj"), (5, "maj"), (7, "dom7")],        # I–bVII–IV–V
         [(0, "maj"), (2, "dom7"), (5, "maj"), (7, "dom7")],        # I–II7–IV–V
     ],
-    "think": [  # «часики тикают»: интрига без страха
+    "think": [  # "the clock is ticking": suspense without fear
         [(0, "min9"), (5, "min7"), (0, "min9"), (7, "sus4")],
         [(0, "min7"), (10, "maj7"), (8, "maj7"), (7, "sus4")],
         [(0, "madd9"), (3, "maj7"), (5, "min7"), (7, "dom7")],
         [(0, "min9"), (8, "maj7"), (5, "min9"), (7, "b9")],
     ],
-    "anthem": [  # финал: победные, мажорные
+    "anthem": [  # finale: triumphant, major
         [(0, "maj"), (5, "maj"), (9, "min"), (7, "maj")], [(0, "maj"), (7, "maj"), (5, "maj"), (7, "sus4")],
         [(5, "maj"), (7, "maj"), (0, "maj"), (0, "maj")], [(0, "maj"), (8, "maj"), (10, "maj"), (0, "maj")],
     ],
@@ -99,74 +99,63 @@ class Mood:
     extras: tuple = field(default_factory=tuple)
 
 
-SHOW = "Шоу «Угадайка»"
-MOODS_GROUP = "Настроения"
+SHOW = "show"        # group ids; their titles live in moodbox/i18n.py
+MOODS_GROUP = "moods"
 
 MOODS: dict[str, Mood] = {m.id: m for m in [
-    # ---------- шоу ----------
-    Mood("show", "Угадайка: игра", "квиз-фанк, тикают часы", "🎤", "#FFB020", SHOW,
+    # ---------- show ----------
+    Mood("show", "Quiz: game", "quiz funk, ticking clock", "🎤", "#FFB020", SHOW,
          bpm=(112, 128), scale=("major", "mixolydian"), prog=("quiz",), chords=("piano", "brass", "epiano"),
          chord_style=("stabs", "bounce", "arp"), lead=("xylo", "marimba", "whistle", "vibes", "glock"),
          mel_scale="major", bass=("synthbass", "bass", "upright"), bass_style=("octaves", "bounce", "walking"),
          drums="quiz", swing=(0.0, 0.14), verb=0.2, extras=("ding",)),
-    Mood("think", "Угадайка: раздумье", "таймер, интрига, «кто же угадает?»", "⏳", "#8B6CFF", SHOW,
+    Mood("think", "Quiz: thinking", "timer, suspense, who will get it?", "⏳", "#8B6CFF", SHOW,
          bpm=(90, 104), scale=("minor", "dorian"), prog=("think",), chords=("epiano", "vibes", "pizz"),
          chord_style=("comp", "lazy", "ostinato"), lead=("pizz", "vibes", "marimba", None),
          mel_scale="minpenta", bass=("upright", "sub"), bass_style=("roots", "walking"), drums="clock",
          swing=(0.0, 0.18), verb=0.28),
-    Mood("finale", "Угадайка: финал", "фанфары, победа, аплодисменты", "🏆", "#FF4D6D", SHOW,
+    Mood("finale", "Quiz: finale", "fanfares, victory, applause", "🏆", "#FF4D6D", SHOW,
          bpm=(118, 132), scale=("major",), prog=("anthem", "bright"), chords=("brass", "strings"),
          chord_style=("stabs", "ostinato"), lead=("brass", "glock", "whistle"), mel_scale="major",
          bass=("synthbass", "bass"), bass_style=("octaves",), drums="news", verb=0.28, extras=("ding",)),
-    # ---------- настроения из мини-студии ----------
-    Mood("playful", "Игривая", "наклейки, детский задор", "🧸", "#FF8FB1", MOODS_GROUP,
+    # ---------- general moods ----------
+    Mood("playful", "Playful", "stickers, kids' mischief", "🧸", "#FF8FB1", MOODS_GROUP,
          bpm=(108, 126), scale=("major",), prog=("pop", "bright"), chords=("pizz", "string", "piano"),
          chord_style=("bounce", "arp"), lead=("kalimba", "marimba", "musicbox", "whistle"), mel_scale="penta",
          bass=("bass", "upright"), bass_style=("bounce",), drums="playful", swing=(0, 0.12), verb=0.25),
-    Mood("comic", "Бодрая", "комикс, движ", "💥", "#FF6B35", MOODS_GROUP,
+    Mood("comic", "Upbeat", "comics, action", "💥", "#FF6B35", MOODS_GROUP,
          bpm=(124, 140), scale=("major", "mixolydian"), prog=("pop", "bright"), chords=("piano", "brass", "string"),
          chord_style=("stabs", "bounce"), lead=("chip", "whistle", "marimba"), mel_scale="major",
          bass=("synthbass", "bass"), bass_style=("octaves",), drums="pop", swing=(0, 0.05), verb=0.18),
-    Mood("lofi", "Лоуфай", "чат, уют, пластинка", "☕", "#C9A27E", MOODS_GROUP,
+    Mood("lofi", "Lo-fi", "chat, cozy, vinyl", "☕", "#C9A27E", MOODS_GROUP,
          bpm=(70, 86), scale=("major", "dorian"), prog=("jazzy",), chords=("epiano", "piano"), chord_style=("lazy",),
          lead=("vibes", "epiano", "string", "kalimba"), mel_scale="penta", bass=("sub", "upright"),
          bass_style=("roots",), drums="boombap", swing=(0.16, 0.28), verb=0.3, vinyl=True, lofi_tone=True),
-    Mood("noir", "Нуар-джаз", "детектив, дым, щётки", "🕵️", "#5B8DEF", MOODS_GROUP,
+    Mood("noir", "Noir jazz", "detective, smoke, brushes", "🕵️", "#5B8DEF", MOODS_GROUP,
          bpm=(88, 108), scale=("minor", "harmonic"), prog=("noir",), chords=("epiano", "vibes", "piano"),
          chord_style=("comp",), lead=("vibes", "piano", "whistle"), mel_scale="harmonic", bass=("upright",),
          bass_style=("walking",), drums="brushes", swing=(0.25, 0.33), verb=0.32),
-    Mood("trap", "Трэп / фонк", "POV, 808, тёмный вайб", "😎", "#B04DFF", MOODS_GROUP,
+    Mood("trap", "Trap / phonk", "POV, 808, dark vibe", "😎", "#B04DFF", MOODS_GROUP,
          bpm=(130, 148), scale=("minor", "phrygian"), prog=("minor",), chords=("pad", "strings", "choir"),
          chord_style=("long",), lead=("musicbox", "kalimba", "string"), mel_scale="minpenta", bass=("808",),
          bass_style=("trap",), drums="trap", swing=(0, 0.06), verb=0.3),
-    Mood("horror", "Хоррор", "ночная плёнка, шкатулка", "🕯️", "#8A1C1C", MOODS_GROUP,
+    Mood("horror", "Horror", "night tape, music box", "🕯️", "#8A1C1C", MOODS_GROUP,
          bpm=(58, 72), scale=("harmonic", "phrygian"), prog=("horror",), chords=("strings", "choir", "pad"),
          chord_style=("long",), lead=("musicbox", "piano"), mel_scale="harmonic", bass=("drone",),
          bass_style=("drone",), drums="horror", verb=0.5, detune=True, sparse=True),
-    Mood("sitcom", "Ситком", "жиза, лёгкий свинг", "🛋️", "#3CC5A0", MOODS_GROUP,
+    Mood("sitcom", "Sitcom", "relatable, light swing", "🛋️", "#3CC5A0", MOODS_GROUP,
          bpm=(100, 118), scale=("major",), prog=("jazzy", "pop"), chords=("piano", "epiano"),
          chord_style=("bounce", "comp"), lead=("pizz", "whistle", "vibes"), mel_scale="major",
          bass=("upright", "bass"), bass_style=("walking",), drums="brushes", swing=(0.12, 0.22), verb=0.2),
-    Mood("news", "Новости / спорт", "прямой эфир, напор", "📺", "#2E7DFF", MOODS_GROUP,
+    Mood("news", "News / sports", "live on air, pressure", "📺", "#2E7DFF", MOODS_GROUP,
          bpm=(118, 128), scale=("minor",), prog=("heroic",), chords=("brass", "strings"),
          chord_style=("stabs", "ostinato"), lead=("brass", "chip", None), mel_scale="minor",
          bass=("synthbass", "sub"), bass_style=("octaves",), drums="news", verb=0.25),
-    Mood("chiptune", "Чиптюн", "видеоигра, 8 бит", "👾", "#4DE36B", MOODS_GROUP,
+    Mood("chiptune", "Chiptune", "video game, 8-bit", "👾", "#4DE36B", MOODS_GROUP,
          bpm=(132, 150), scale=("major", "minor"), prog=("pop", "minor"), chords=("chip",), chord_style=("arp",),
          lead=("chip",), mel_scale="major", bass=("chip",), bass_style=("octaves",), drums="chip", verb=0.12),
-    Mood("bright", "Светлая", "солнечно, легко", "☀️", "#FFD84D", MOODS_GROUP,
+    Mood("bright", "Sunny", "bright and easy", "☀️", "#FFD84D", MOODS_GROUP,
          bpm=(110, 122), scale=("major", "lydian"), prog=("bright", "pop"), chords=("string", "piano", "pad"),
          chord_style=("arp", "bounce"), lead=("kalimba", "musicbox", "vibes", None), mel_scale="penta",
          bass=("bass", "sub"), bass_style=("roots",), drums="pop", swing=(0, 0.08), verb=0.25),
 ]}
-
-NOTE_NAMES = ["До", "До♯", "Ре", "Ми♭", "Ми", "Фа", "Фа♯", "Соль", "Ля♭", "Ля", "Си♭", "Си"]
-SCALE_NAMES = {"major": "мажор", "minor": "минор", "dorian": "дорийский", "mixolydian": "миксолидийский",
-               "lydian": "лидийский", "harmonic": "гарм. минор", "phrygian": "фригийский"}
-INST_NAMES = {
-    "string": "гитара", "epiano": "электропиано", "piano": "пианино", "musicbox": "шкатулка", "kalimba": "калимба",
-    "marimba": "маримба", "xylo": "ксилофон", "glock": "колокольчики", "vibes": "вибрафон", "pizz": "пиццикато",
-    "strings": "струнные", "pad": "подушка", "choir": "хор", "organ": "орган", "chip": "8-бит", "brass": "медь",
-    "whistle": "свист", "sub": "саб-бас", "bass": "бас", "upright": "контрабас", "synthbass": "синт-бас",
-    "808": "808", "drone": "гул",
-}

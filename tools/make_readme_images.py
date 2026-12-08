@@ -1,5 +1,5 @@
-"""Собирает картинки для README из скриншотов в docs/: баннер и полоску настроений.
-Запуск: python tools/make_readme_images.py (сначала нужны docs/screen-*.png)."""
+"""README pictures from the screenshots in docs/<lang>/: the banner and the strips of screens.
+Run: python tools/make_readme_images.py (needs docs/<lang>/screen-*.png from make_screenshots.py)."""
 import os
 import sys
 
@@ -11,8 +11,19 @@ DOCS = os.path.join(ROOT, "docs")
 sys.path.insert(0, ROOT)
 
 
+LANG = "en"
+TEXT = {
+    "en": ("Endless music by mood",
+           "A word-guessing show mode and 10 more moods.\nEvery track is composed by code on your computer —\n"
+           "no AI, no internet."),
+    "ru": ("Бесконечная музыка по настроению",
+           "Шоу «Угадайка» и ещё 10 настроений.\nКаждый трек сочиняется кодом прямо на компьютере —\n"
+           "без нейросетей и интернета."),
+}
+
+
 def shot(name):
-    return QImage(os.path.join(DOCS, f"screen-{name}.png"))
+    return QImage(os.path.join(DOCS, LANG, f"screen-{name}.png"))
 
 
 def glow(p, x, y, r, color, alpha):
@@ -27,7 +38,7 @@ def glow(p, x, y, r, color, alpha):
 
 def card(p, img, x, y, h, radius=22):
     w = img.width() * h / img.height()
-    for i in range(14, 0, -2):  # мягкая тень
+    for i in range(14, 0, -2):  # soft shadow
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(0, 0, 0, 10))
         p.drawRoundedRect(QRectF(x - i, y - i + 10, w + 2 * i, h + 2 * i), radius + i, radius + i)
@@ -67,17 +78,16 @@ def banner():
     p.setFont(text_font(96, QFont.Weight.Bold))
     p.drawText(QRectF(84, 320, 700, 120), Qt.AlignmentFlag.AlignLeft, "Moodbox")
     p.setFont(text_font(34, QFont.Weight.DemiBold))
-    p.drawText(QRectF(90, 440, 700, 50), Qt.AlignmentFlag.AlignLeft, "Бесконечная музыка по настроению")
+    p.drawText(QRectF(90, 440, 700, 50), Qt.AlignmentFlag.AlignLeft, TEXT[LANG][0])
     p.setFont(text_font(24))
     p.setPen(QColor(255, 255, 255, 150))
-    p.drawText(QRectF(90, 500, 640, 100), Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap,
-               "Шоу «Угадайка» и ещё 10 настроений.\nКаждый трек синтезируется кодом — без нейросетей и сэмплов.")
+    p.drawText(QRectF(90, 500, 680, 140), Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap, TEXT[LANG][1])
     h = 600
     x = 790
     for name, dy in (("show", 80), ("think", 30), ("finale", 80)):
         x += card(p, shot(name), x, dy, h) - 110
     p.end()
-    img.save(os.path.join(DOCS, "banner.png"))
+    img.save(os.path.join(DOCS, LANG, "banner.png"))
 
 
 def strip(names, out):
@@ -94,12 +104,14 @@ def strip(names, out):
     for i in imgs:
         x += card(p, i, x, pad - 8, h) + gap
     p.end()
-    img.save(os.path.join(DOCS, out))
+    img.save(os.path.join(DOCS, LANG, out))
 
 
 if __name__ == "__main__":
     app = QGuiApplication(sys.argv)
-    banner()
-    strip(["show", "think", "finale"], "show-modes.png")
-    strip(["lofi", "horror", "chiptune"], "moods.png")
+    for LANG in TEXT:
+        banner()
+        strip(["show", "think", "finale"], "show-modes.png")
+        strip(["lofi", "horror", "chiptune"], "moods.png")
+        strip(["lineup", "history"], "instruments.png")
     print("ok")

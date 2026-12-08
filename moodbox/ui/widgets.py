@@ -1,4 +1,4 @@
-"""Нарисованные вручную виджеты: визуализатор, плитка настроения, круглая кнопка."""
+"""Hand-painted widgets: visualiser, mood tile, round button."""
 from __future__ import annotations
 
 import math
@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
 
 from ..engine import SR
+from ..i18n import mood_hint, mood_name
 
 EMOJI_FAMILIES = ["Segoe UI Emoji", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Symbol"]
 TEXT_FAMILIES = ["Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "DejaVu Sans"]
@@ -28,7 +29,7 @@ def mix(a: QColor, b: QColor, k: float) -> QColor:
 
 
 class Visualizer(QWidget):
-    """Спектр текущего звука: столбики в цвет настроения с отражением."""
+    """Spectrum of the current sound: bars in the mood colour with a reflection."""
 
     BANDS = 40
 
@@ -46,7 +47,7 @@ class Visualizer(QWidget):
         self._bins = [(np.searchsorted(freqs, lo), max(np.searchsorted(freqs, hi), np.searchsorted(freqs, lo) + 1))
                       for lo, hi in zip(edges[:-1], edges[1:])]
         self._win = np.hanning(n).astype(np.float32)
-        self._tilt = np.linspace(0.0, 1.0, self.BANDS) ** 1.5 * 24  # подъём верхов, чтобы спектр был ровнее на глаз
+        self._tilt = np.linspace(0.0, 1.0, self.BANDS) ** 1.5 * 24  # tilt up the highs so the spectrum looks even
         self.timer = QTimer(self, interval=33, timeout=self._tick)
         self.timer.start()
 
@@ -98,7 +99,7 @@ class Visualizer(QWidget):
 
 
 class MoodTile(QAbstractButton):
-    """Плитка настроения: эмодзи, название, подсказка. Подсвечивается цветом настроения."""
+    """Mood tile: emoji, name, hint. Glows in the mood colour."""
 
     def __init__(self, mood, big=False, parent=None):
         super().__init__(parent)
@@ -106,13 +107,17 @@ class MoodTile(QAbstractButton):
         self.big = big
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(f"{mood.name} — {mood.hint}")
+        self.retranslate()
         self._hover = 0.0
         self.anim = QPropertyAnimation(self, b"hover", self)
         self.anim.setDuration(140)
         self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.setMinimumHeight(96 if big else 58)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def retranslate(self):
+        self.setToolTip(f"{mood_name(self.mood.id)} — {mood_hint(self.mood.id)}")
+        self.update()
 
     def get_hover(self):
         return self._hover
@@ -169,23 +174,23 @@ class MoodTile(QAbstractButton):
             p.setPen(QColor("#ffffff"))
             p.drawText(QRectF(pad, 8, r.width() - pad, 38), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                        self.mood.emoji)
-            name = self.mood.name.replace("Угадайка: ", "")
+            name = mood_name(self.mood.id, short=True)
             p.setFont(font(11.5, QFont.Weight.DemiBold))
-            p.drawText(QRectF(pad, 46, r.width() - pad * 1.5, 22), Qt.AlignmentFlag.AlignLeft, name.capitalize())
+            p.drawText(QRectF(pad, 46, r.width() - pad * 1.5, 22), Qt.AlignmentFlag.AlignLeft, name)
             p.setFont(font(8.5))
             p.setPen(QColor(255, 255, 255, 140))
             p.drawText(QRectF(pad, 66, r.width() - pad * 1.5, 30),
-                       Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap, self.mood.hint)
+                       Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap, mood_hint(self.mood.id))
         else:
             p.setFont(font(17, emoji=True))
             p.setPen(QColor("#ffffff"))
             p.drawText(QRectF(pad - 2, 0, 34, r.height()), Qt.AlignmentFlag.AlignCenter, self.mood.emoji)
             p.setFont(font(10.5, QFont.Weight.DemiBold))
-            p.drawText(QRectF(pad + 40, 10, r.width() - pad - 44, 20), Qt.AlignmentFlag.AlignLeft, self.mood.name)
+            p.drawText(QRectF(pad + 40, 10, r.width() - pad - 44, 20), Qt.AlignmentFlag.AlignLeft, mood_name(self.mood.id))
             p.setFont(font(8.5))
             p.setPen(QColor(255, 255, 255, 130))
             fm = p.fontMetrics()
-            hint = fm.elidedText(self.mood.hint, Qt.TextElideMode.ElideRight, int(r.width() - pad - 48))
+            hint = fm.elidedText(mood_hint(self.mood.id), Qt.TextElideMode.ElideRight, int(r.width() - pad - 48))
             p.drawText(QRectF(pad + 40, 30, r.width() - pad - 44, 18), Qt.AlignmentFlag.AlignLeft, hint)
         if self.isChecked():
             dot = QColor(accent)
@@ -196,7 +201,7 @@ class MoodTile(QAbstractButton):
 
 
 class RoundButton(QAbstractButton):
-    """Круглая кнопка с нарисованной иконкой: play / pause / next / save."""
+    """Round button with a painted icon: play / pause / next / save / midi / lineup."""
 
     def __init__(self, icon: str, size: int = 48, primary=False, parent=None):
         super().__init__(parent)
@@ -259,7 +264,7 @@ class RoundButton(QAbstractButton):
             bw = s * 0.62
             p.drawRoundedRect(QRectF(c.x() - s * 0.85, c.y() - s, bw, s * 2), 2, 2)
             p.drawRoundedRect(QRectF(c.x() + s * 0.23, c.y() - s, bw, s * 2), 2, 2)
-        elif self.icon == "next":  # кубик: «новый случайный трек»
+        elif self.icon == "next":  # a die: "new random track"
             box = QRectF(c.x() - s * 1.1, c.y() - s * 1.1, s * 2.2, s * 2.2)
             p.setPen(QPen(fg, 1.8))
             p.setBrush(Qt.BrushStyle.NoBrush)
@@ -281,11 +286,32 @@ class RoundButton(QAbstractButton):
             arrow.lineTo(c.x() + s * 0.6, c.y() - s * 0.15)
             p.drawPath(arrow)
             p.drawLine(QPointF(c.x() - s * 1.1, c.y() + s * 1.1), QPointF(c.x() + s * 1.1, c.y() + s * 1.1))
+        elif self.icon == "midi":  # two beamed eighth notes
+            pen = QPen(fg, 1.8)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            p.setPen(pen)
+            x1, x2 = c.x() - s * 0.55, c.x() + s * 0.85
+            p.drawLine(QPointF(x1, c.y() + s * 0.75), QPointF(x1, c.y() - s * 0.95))
+            p.drawLine(QPointF(x2, c.y() + s * 0.45), QPointF(x2, c.y() - s * 1.25))
+            p.setPen(QPen(fg, 3.2))
+            p.drawLine(QPointF(x1, c.y() - s * 0.95), QPointF(x2, c.y() - s * 1.25))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.drawEllipse(QPointF(x1 - s * 0.38, c.y() + s * 0.8), s * 0.42, s * 0.32)
+            p.drawEllipse(QPointF(x2 - s * 0.38, c.y() + s * 0.5), s * 0.42, s * 0.32)
+        elif self.icon == "lineup":  # mixer faders
+            pen = QPen(fg, 1.7)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            for k, knob in enumerate((0.35, -0.45, 0.1)):
+                x = c.x() + (k - 1) * s * 0.85
+                p.setPen(pen)
+                p.drawLine(QPointF(x, c.y() - s * 1.1), QPointF(x, c.y() + s * 1.1))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.drawRoundedRect(QRectF(x - s * 0.32, c.y() + knob * s - s * 0.2, s * 0.64, s * 0.4), 2, 2)
         p.end()
 
 
 class ThinProgress(QWidget):
-    """Тонкая полоска прогресса трека."""
+    """Thin track progress bar."""
 
     def __init__(self, parent=None):
         super().__init__(parent)

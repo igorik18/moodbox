@@ -1,9 +1,9 @@
-"""Точка входа: `python main.py` — плеер, `python main.py --render show ...` — рендер в WAV."""
+"""Entry point: `python main.py` — the player, `python main.py --render show ...` — render to WAV/MIDI."""
 import multiprocessing
 import sys
 
 if __name__ == "__main__":
-    multiprocessing.freeze_support()  # нужно для exe: генерация идёт в дочерних процессах
+    multiprocessing.freeze_support()  # needed in the exe: tracks are composed in child processes
     if len(sys.argv) > 1 and sys.argv[1].startswith("--"):
         from moodbox.cli import run
         sys.exit(run(sys.argv[1:]))

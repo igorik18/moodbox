@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-rem Сборка Moodbox.exe: результат в папке dist
+rem Build Moodbox.exe into the dist folder
 cd /d "%~dp0"
 if not exist .venv (
     py -3 -m venv .venv || python -m venv .venv
@@ -9,10 +9,10 @@ if not exist .venv (
 .venv\Scripts\python -m pip install -r requirements.txt pyinstaller
 .venv\Scripts\pyinstaller --noconfirm --clean moodbox.spec || goto :error
 echo.
-echo Готово: dist\Moodbox.exe
+echo Done: dist\Moodbox.exe
 pause
 exit /b 0
 :error
-echo Сборка не удалась
+echo Build failed
 pause
 exit /b 1

@@ -1,4 +1,4 @@
-"""Инструменты и ударные. Каждый инструмент: (частота, длительность, громкость) → моно-буфер."""
+"""Synth instruments and drums. Each instrument: (frequency, duration, velocity) → mono buffer."""
 from __future__ import annotations
 
 import numpy as np
@@ -7,36 +7,41 @@ from .dsp import (SR, TAU, biquad, env, karplus, saw, sq, sweep_lp, taxis, tri)
 
 
 class Kit:
-    """Набор инструментов с собственным генератором шума (чтобы трек повторялся по зерну)."""
+    """Instrument kit with its own noise generator (so a track is reproducible from its seed)."""
 
     def __init__(self, rng: np.random.Generator):
         self.rng = rng
         self._cache: dict = {}
 
-    # ---------- служебное ----------
+    # ---------- helpers ----------
     def noise(self, n: int) -> np.ndarray:
         return self.rng.random(n) * 2 - 1
 
     def note(self, name: str, f: float, dur: float, vel: float = 1.0, **opts) -> np.ndarray:
-        """Нота с кешем: одинаковые ноты в треке не синтезируются заново."""
-        key = (name, round(f, 2), round(dur, 2), round(vel, 2), tuple(sorted(opts.items())))
+        """A cached note: identical notes in a track are rendered once.
+        Names with a dot ("vsco2.harp") are sampled instruments from the installed packs."""
+        key = (name, None if f is None else round(f, 2), round(dur, 2), round(vel, 2), tuple(sorted(opts.items())))
         buf = self._cache.get(key)
         if buf is None:
-            buf = getattr(self, "i_" + name)(f, dur, vel, **opts)
+            if "." in name:
+                from . import sampler
+                buf = sampler.render(sampler.registry()[name], f, dur, vel, **opts)
+            else:
+                buf = getattr(self, "i_" + name)(f, dur, vel, **opts)
             if len(self._cache) < 4000:
                 self._cache[key] = buf
         return buf
 
-    # ---------- мелодические ----------
+    # ---------- melodic ----------
     def i_string(self, f, dur, vel=1.0, bright=0.5, decay=0.996):
-        """Щипковая струна (Карплус–Стронг): гитара, укулеле, арфа."""
+        """Plucked string (Karplus–Strong): guitar, ukulele, harp."""
         n = int((dur + 0.3) * SR)
         period = max(2, round(SR / f))
         first = biquad(self.noise(period), "lp", 1500 + bright * 6000)
         return karplus(first, n, decay, int(dur * SR)) * vel
 
     def i_epiano(self, f, dur, vel=1.0):
-        """Электропиано (FM, «родес»)."""
+        """Electric piano (FM, Rhodes-like)."""
         d = dur + 0.6
         t = taxis(d)
         idx = (1.6 + vel) * np.exp(-t * 3.5)
@@ -81,14 +86,14 @@ class Kit:
                 * np.exp(-t * 6) * np.minimum(1, t / 0.002) * vel)
 
     def i_xylo(self, f, dur, vel=1.0):
-        """Ксилофон: ярче и короче маримбы."""
+        """Xylophone: brighter and shorter than the marimba."""
         t = taxis(max(dur, 0.5))
         return ((np.sin(TAU * f * t) + 0.5 * np.sin(TAU * f * 3 * t) * np.exp(-t * 20)
                  + 0.25 * np.sin(TAU * f * 6.3 * t) * np.exp(-t * 40))
                 * np.exp(-t * 9) * np.minimum(1, t / 0.001) * vel)
 
     def i_glock(self, f, dur, vel=1.0):
-        """Колокольчики (глокеншпиль) — «дзынь» правильного ответа."""
+        """Glockenspiel — the correct-answer "ding"."""
         t = taxis(max(dur, 1.4))
         return ((np.sin(TAU * f * t) + 0.4 * np.sin(TAU * f * 2.76 * t) * np.exp(-t * 5)
                  + 0.2 * np.sin(TAU * f * 5.4 * t) * np.exp(-t * 12))
@@ -150,7 +155,7 @@ class Kit:
         return (np.sin(TAU * f * t + 0.004 * f / 5 * np.sin(TAU * 5 * t) * np.minimum(1, t / 0.25))
                 * env(t, dur, 0.03, 0.08) * 0.6 * vel)
 
-    # ---------- басы ----------
+    # ---------- basses ----------
     def i_sub(self, f, dur, vel=1.0):
         t = taxis(dur)
         return (np.sin(TAU * f * t) + 0.2 * np.sin(TAU * 2 * f * t)) * env(t, dur, 0.01, 0.06) * vel
@@ -174,7 +179,7 @@ class Kit:
         return np.tanh(np.sin(TAU * ph) * 1.8) * env(t, dur, 0.002, 0.08) * np.exp(-t * 0.8) * vel
 
     def i_drone(self, f, dur, vel=1.0):
-        """Гул для хоррора: расстроенные пилы с «дышащим» фильтром и ветер."""
+        """Horror drone: detuned saws with a "breathing" filter, plus wind."""
         t = taxis(dur)
         e = env(t, dur, 2, 2)
         buf = (saw(f * t) + saw(f * 1.007 * t + 0.3) + saw(f * 1.498 * t + 0.6) * 0.5) * 0.3 * e * vel
@@ -187,7 +192,7 @@ class Kit:
         tail = np.where(t > dur - 0.03, (dur - t) / 0.03, 1.0)
         return (np.sin(TAU * f * t) + 0.3 * np.sin(TAU * f * 2.01 * t)) * (t / dur) ** 2.5 * vel * tail
 
-    # ---------- ударные ----------
+    # ---------- drums ----------
     def kick(self, v=1.0, tone=50, punch=90, length=0.35):
         t = taxis(length)
         return np.sin(TAU * (punch * np.exp(-t * 25) + tone) * t) * np.exp(-t * 9) * v
@@ -245,7 +250,7 @@ class Kit:
         return np.sin(TAU * f * t) * np.exp(-t * 200) * v
 
     def block(self, v=1.0, f=900):
-        """Деревянная коробочка — «тик-так» часов в шоу."""
+        """Wood block — the show's ticking clock."""
         t = taxis(0.08)
         body = np.sin(TAU * f * t) * np.exp(-t * 60) + 0.4 * np.sin(TAU * f * 2.3 * t) * np.exp(-t * 90)
         click = biquad(self.noise(len(t)) * np.exp(-t * 400), "bp", 2500, 1.2)

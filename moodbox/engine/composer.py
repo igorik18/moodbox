@@ -1,5 +1,5 @@
-"""Сборка трека: из палитры настроения по «зерну» выбираются тональность, темп, гармония,
-инструменты, ритм и мотив. Одно зерно → тот же трек, разные зёрна → разные треки."""
+"""Composing a track: the seed picks key, tempo, harmony, instruments, rhythm and motif from the
+mood's palette. Same seed → same track, different seeds → different tracks."""
 from __future__ import annotations
 
 import math
@@ -8,13 +8,37 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import sampler
 from .dsp import SR, biquad, clamp, hz, pingpong, reverb
 from .instruments import Kit
-from .moods import INST_NAMES, MOODS, NOTE_NAMES, PROG, Q, SCALE_NAMES, SCALES
+from .moods import MOODS, PROG, Q, SCALES
+
+ROLES = sampler.ROLES
+# MIDI velocity reference: the gain a role uses at full energy
+_REF = {"chords": 0.11, "lead": 0.12, "bass": 0.2, "perc": 0.07}
+_SAMPLE_BOOST = {"chords": 1.7, "lead": 2.0, "bass": 2.4}
+# built-in drum sounds → General MIDI drum notes
+_GM_DRUM = {"kick": 36, "kick_soft": 35, "snare": 38, "clap": 39, "rim": 37, "hat": 42, "shaker": 70, "brush": 38,
+            "ride": 51, "heart": 35, "tick": 76, "block": 77, "chip_noise": 38}
+
+
+def default_palette(mood: str) -> dict[str, list]:
+    """Instruments a mood picks from: its built-in set plus installed pack instruments tagged for it."""
+    M = MOODS.get(mood) or MOODS["show"]
+    pal = {"chords": list(M.chords), "lead": list(M.lead), "bass": list(M.bass), "perc": [], "fx": []}
+    for role in ROLES:
+        for iid in sampler.candidates(M.id, role):
+            if iid not in pal[role]:
+                pal[role].append(iid)
+    return pal
+
+
+def _usable(name) -> bool:
+    return name is None or "." not in name or name in sampler.registry()
 
 
 def _hash(text: str) -> int:
-    """FNV-1a, 32 бита — стабильный между запусками (в отличие от hash())."""
+    """32-bit FNV-1a — stable between runs (unlike hash())."""
     h = 2166136261
     for ch in text:
         h ^= ord(ch)
@@ -23,7 +47,7 @@ def _hash(text: str) -> int:
 
 
 def voice(root: int, quality: str, prev, low=52, high=76):
-    """Голосоведение: обращение аккорда с наименьшим ходом голосов от прошлого."""
+    """Voice leading: the chord inversion that moves the voices least from the previous chord."""
     base = [root + i for i in Q[quality]]
     best, best_cost = None, math.inf
     for inv in range(len(base)):
@@ -55,9 +79,21 @@ class Track:
 
 
 def compose(mood: str = "show", seed: str = "default", seconds: float | None = None,
-            intensity: float = 1.0, fades: bool = True, tail: float = 2.5) -> Track:
-    """Собрать трек. seconds=None — длина выбирается сама (целое число тактов + хвост)."""
+            intensity: float = 1.0, fades: bool = True, tail: float = 2.5,
+            palette: dict | None = None) -> Track:
+    """Build a track. seconds=None picks the length itself (whole bars + tail).
+
+    palette: role → list of instrument ids to choose from (see default_palette); missing or empty roles
+    fall back to the mood's defaults. Pack instruments are "<pack>.<inst>"."""
     M = MOODS.get(mood) or MOODS["show"]
+    pal = default_palette(M.id)
+    for role, ids in (palette or {}).items():
+        ids = [i for i in ids if _usable(i)]
+        if role in pal and (ids or role in ("perc", "fx")):
+            pal[role] = ids
+    for role in ("chords", "bass"):
+        pal[role] = pal[role] or list(getattr(M, role))
+    pal["lead"] = pal["lead"] or [None]
     R = random.Random(_hash(f"{seed}|{M.id}"))
     kit = Kit(np.random.default_rng(_hash(seed) ^ 0x9E3779B9))
 
@@ -65,7 +101,7 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
     between = R.uniform
     chance = lambda p: R.random() < p  # noqa: E731
 
-    # ---- выбор из палитры
+    # ---- choices from the palette
     key = pick([0, 2, 3, 5, 7, 8, 10, -2, -3])
     tonic = 48 + key
     bpm = round(between(*M.bpm))
@@ -75,12 +111,12 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
     scale_name = pick(M.scale)
     prog_kind = pick(M.prog)
     prog = pick(PROG[prog_kind])
-    if chance(0.35) and len(PROG[prog_kind]) > 1:  # восьмитактовая
+    if chance(0.35) and len(PROG[prog_kind]) > 1:  # eight bars
         prog = prog + pick([p for p in PROG[prog_kind] if p is not prog])
-    chord_inst = pick(M.chords)
+    chord_inst = pick(pal["chords"])
     chord_style = pick(M.chord_style)
-    lead_inst = pick(M.lead)
-    bass_inst = pick(M.bass)
+    lead_inst = pick(pal["lead"])
+    bass_inst = pick(pal["bass"])
     bass_style = pick(M.bass_style)
 
     if seconds is None:
@@ -115,7 +151,7 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
             dly[0, s0:s0 + m] += v * (gl * delay)
             dly[1, s0:s0 + m] += v * (gr * delay)
 
-    # ---- энергия: дуга, разгон или «брейк» посередине
+    # ---- energy curve: arc, build-up, or a break in the middle
     shape = pick(["arc", "build", "break", "arc"])
     S = seconds
     anchors = {
@@ -137,7 +173,7 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
                     break
         return clamp(e * intensity, 0.25, 1.15)
 
-    def sw(t, step):  # свинг восьмых
+    def sw(t, step):  # eighth-note swing
         return t + (swing * beat * 0.5 if step % 2 == 1 else 0)
 
     def inst(name, f, d, v):
@@ -145,7 +181,20 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
             return kit.note(name, f, d, v, detune=1)
         return kit.note(name, f, d, v)
 
-    # ---- аккорды с голосоведением
+    events: dict[tuple, list] = {}  # (role, instrument) → [(t, midi, dur, velocity)] for the MIDI export
+
+    def rec(role, name, t, m, d, gain):
+        vel = int(clamp(110 * gain / _REF.get(role, 0.1), 25, 127))
+        events.setdefault((role, name), []).append((round(t, 4), int(m), round(d, 4), vel))
+
+    def play(role, name, m, t, d, v, gain, pan=0.5, verb=None, delay=0.0):
+        """One pitched note: audio + MIDI event."""
+        rec(role, name, t, m, d, gain)
+        if "." in name:  # samples are level-matched to ≈0.13 RMS, the synths sit louder
+            gain *= _SAMPLE_BOOST.get(role, 1.7)
+        put(inst(name, hz(m), d, v), t, gain, pan, verb=verb, delay=delay)
+
+    # ---- chords with voice leading
     chords = []
     prev = None
     lo, hi = (60, 84) if chord_inst == "chip" else (52, 76)
@@ -156,7 +205,7 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
         prev = v
         chords.append({"root": root, "q": q, "v": v, "tones": [root + i for i in Q[q]]})
 
-    # ---- аккомпанемент
+    # ---- accompaniment
     for b in range(bars):
         c, t0 = chords[b], b * bar
         e = energy(t0)
@@ -165,56 +214,59 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
         pans = [0.3 + 0.4 * (k / max(1, nv - 1)) for k in range(nv)]
         if chord_style == "long" or (M.sparse and chord_style != "arp"):
             for k, m in enumerate(c["v"]):
-                put(inst(chord_inst, hz(m), bar * (1.9 if M.sparse else 1), 0.8), t0, g * 0.9, pans[k])
+                play("chords", chord_inst, m, t0, bar * (1.9 if M.sparse else 1), 0.8, g * 0.9, pans[k])
         elif chord_style == "lazy":
             for h, bt in enumerate((0, 2.5)):
                 for k, m in enumerate(c["v"]):
-                    put(inst(chord_inst, hz(m), beat * (1.6 if h else 2.4), 0.7), sw(t0 + bt * beat + k * 0.012, 1),
+                    play("chords", chord_inst, m, sw(t0 + bt * beat + k * 0.012, 1), beat * (1.6 if h else 2.4), 0.7,
                         g, pans[k])
         elif chord_style == "comp":
             hits = pick([[0, 1.5, 3], [0.5, 2, 3.5], [0, 2.5], [1, 2.5, 3.5]])
             for bt in hits:
                 for k, m in enumerate(c["v"]):
-                    put(inst(chord_inst, hz(m), beat * 0.9, 0.7), sw(t0 + bt * beat, round(bt * 2)), g, pans[k])
+                    play("chords", chord_inst, m, sw(t0 + bt * beat, round(bt * 2)), beat * 0.9, 0.7, g, pans[k])
         elif chord_style == "stabs":
             pat = pick(["x..x..x.", "x.x..x..", "..x...x.", "x...x.x."])
             for s, ch in enumerate(pat):
                 if ch == "x":
                     for k, m in enumerate(c["v"]):
-                        put(inst(chord_inst, hz(m), beat * 0.35, 0.8), t0 + s * beat / 2, g, pans[k])
+                        play("chords", chord_inst, m, t0 + s * beat / 2, beat * 0.35, 0.8, g, pans[k])
         elif chord_style == "ostinato":
             for s in range(16):
                 m = c["v"][[0, 1, 2, 1][s % 4] % nv]
-                put(inst(chord_inst, hz(m), beat * 0.22, 0.6 if s % 4 else 0.9), t0 + s * beat / 4, g * 0.7,
+                play("chords", chord_inst, m, t0 + s * beat / 4, beat * 0.22, 0.6 if s % 4 else 0.9, g * 0.7,
                     0.35 + 0.3 * (s % 2))
         elif chord_style == "bounce":
             for s in range(1, 8, 2):
                 for k, m in enumerate(c["v"]):
-                    put(inst(chord_inst, hz(m), beat * 0.4, 0.7), sw(t0 + s * beat / 2, s), g * 0.85, pans[k])
+                    play("chords", chord_inst, m, sw(t0 + s * beat / 2, s), beat * 0.4, 0.7, g * 0.85, pans[k])
         else:  # arp
             order = pick([[0, 1, 2, 3, 2, 1, 3, 1], [0, 2, 1, 3, 0, 2, 1, 3], [0, 1, 2, 3, 4, 3, 2, 1]])
             for s in range(8):
                 o = order[s]
                 m = c["v"][o % nv] + (12 if o >= nv else 0)
-                put(inst(chord_inst, hz(m), beat * 0.45, 0.7), sw(t0 + s * beat / 2, s), g * 0.8,
+                play("chords", chord_inst, m, sw(t0 + s * beat / 2, s), beat * 0.45, 0.7, g * 0.8,
                     0.3 + 0.4 * ((s * 3) % 8) / 8, delay=0.15)
         if M.sparse or chord_style == "long":
             continue
-        if chord_inst != "chip" and chance(0.5):  # тихая подушка под всем
+        if chord_inst != "chip" and chance(0.5):  # a quiet pad underneath
             for k, m in enumerate(c["v"]):
-                put(kit.note("pad", hz(m), bar, 0.5), t0, 0.025 * e, pans[k])
+                play("pad", "pad", m, t0, bar, 0.5, 0.025 * e, pans[k])
 
-    # ---- бас
+    # ---- bass
     for b in range(bars):
         c, t0 = chords[b], b * bar
         e = energy(t0)
         r = place_in(c["root"], 33, 45)
 
         def B(m, t, d, v=1.0):
-            put(inst(bass_inst, hz(m), d, v), t, 0.2 * e, 0.5, verb=0.03)
+            play("bass", bass_inst, m, t, d, v, 0.2 * e, 0.5, verb=0.03)
 
         if bass_style == "drone":
-            if b % 2 == 0:
+            if b % 2 == 0 and "." in bass_inst:  # a sampled bass (cellos…) holds the root instead of the drone
+                play("bass", bass_inst, place_in(c["root"], 36, 48), t0, bar * 2.0, 0.8, 0.16, 0.5, verb=0.25)
+            elif b % 2 == 0:
+                rec("bass", "drone", t0, place_in(c["root"], 28, 40), bar * 2.2, 0.13)
                 put(kit.i_drone(hz(place_in(c["root"], 28, 40)), bar * 2.2, 1), t0, 0.13, 0.5, verb=0.2)
         elif bass_style == "roots":
             B(r, t0, bar * 0.62)
@@ -229,8 +281,8 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
             pat = pick([[0, 2.75], [0, 1.5, 3], [0, 0.75, 2.5]])
             for i, bt in enumerate(pat):
                 ln = 1 if i == len(pat) - 1 else pat[i + 1] - bt
-                put(kit.note("808", hz(r - (12 if r > 40 else 0)), beat * ln * 0.95, 1), t0 + bt * beat,
-                    0.3 * e, 0.5, verb=0)
+                play("bass", "808", r - (12 if r > 40 else 0), t0 + bt * beat, beat * ln * 0.95, 1, 0.3 * e, 0.5,
+                     verb=0)
         elif bass_style == "walking":
             nxt = place_in(chords[(b + 1) % len(chords)]["root"], 33, 45)
             sc = [tonic - 12 + s for s in SCALES[pick(M.scale)]]
@@ -240,7 +292,7 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
             for qn, m in enumerate(notes):
                 B(m, sw(t0 + qn * beat, 0), beat * 0.95, 0.8 if qn else 1)
 
-    # ---- мелодия: мотив на 2 такта, повтор, вариация, ответ (AABA')
+    # ---- melody: a 2-bar motif, repeat, variation, answer (AABA')
     if lead_inst:
         scale = SCALES.get(M.mel_scale, SCALES["major"])
         L = len(scale)
@@ -258,7 +310,7 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
         for b in range(start_bar, bars, 2):
             phrase = ((b - start_bar) // 2) % 4  # 0 A, 1 A, 2 B, 3 A'
             if phrase == 2 and chance(0.4):
-                continue  # дыхание
+                continue  # a breath
             dd = d + (2 if phrase == 2 else 0)
             for i, bt in enumerate(rhythm):
                 t = b * bar + bt * beat
@@ -269,21 +321,21 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
                 dd = clamp(dd, 2, L * 2 + 3)
                 m = deg2midi(dd)
                 c = chords[min(bars - 1, int(bt // 4) + b)]
-                if bt % 2 == 0:  # сильная доля — звук аккорда
+                if bt % 2 == 0:  # strong beat — snap to a chord tone
                     m = sorted((place_in(x, m - 6, m + 6) for x in c["tones"]), key=lambda x: abs(x - m))[0]
                 ln = (rhythm[i + 1] if i + 1 < len(rhythm) else 8) - bt
-                put(inst(lead_inst, hz(m), min(ln, 2) * beat * 0.9, 0.9), sw(t, round(bt * 2)),
+                play("lead", lead_inst, m, sw(t, round(bt * 2)), min(ln, 2) * beat * 0.9, 0.9,
                     (0.22 if M.sparse else 0.12) * e, 0.4 + 0.2 * R.random(), delay=0.18)
 
-    # ---- «дзынь»: колокольчики правильного ответа в начале фраз
+    # ---- "ding": correct-answer bells at phrase starts
     if "ding" in M.extras:
         for b in range(8, bars - 1, 8):
             if chance(0.65):
                 top = sorted(place_in(x, 72, 84) for x in chords[b]["tones"][:3])
                 for k, m in enumerate(top + [top[0] + 12]):
-                    put(kit.note("glock", hz(m), 0.6, 0.9), b * bar + k * 0.075, 0.09, 0.35 + 0.1 * k, verb=0.4)
+                    play("ding", "glock", m, b * bar + k * 0.075, 0.6, 0.9, 0.09, 0.35 + 0.1 * k, verb=0.4)
 
-    # ---- ударные
+    # ---- drums
     drums = M.drums
     for b in range(bars):
         t0 = b * bar
@@ -294,100 +346,146 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
                 continue
             on = e > 0.6
 
-            def D(buf, g, pan=0.5, verb=0.06):
+            def D(name, buf, g, pan=0.5, verb=0.06):
+                if name in _GM_DRUM:
+                    events.setdefault(("drums", "drums"), []).append(
+                        (round(t, 4), _GM_DRUM[name], 0.1, int(clamp(g * 400, 30, 120))))
                 put(buf, t, g, pan, verb=verb)
 
             if drums == "playful" and on:
                 if s in (0, 8):
-                    D(kit.kick_soft(), 0.3)
+                    D("kick_soft", kit.kick_soft(), 0.3)
                 if s in (4, 12):
-                    D(kit.clap(), 0.12, 0.55, 0.15)
+                    D("clap", kit.clap(), 0.12, 0.55, 0.15)
                 if s % 2 == 0:
-                    D(kit.shaker(), 0.06, 0.65)
+                    D("shaker", kit.shaker(), 0.06, 0.65)
             elif drums == "pop" and on:
                 if s in (0, 8) or (s == 10 and b % 2):
-                    D(kit.kick(), 0.32)
+                    D("kick", kit.kick(), 0.32)
                 if s in (4, 12):
-                    D(kit.snare(), 0.16, 0.5, 0.12)
+                    D("snare", kit.snare(), 0.16, 0.5, 0.12)
                 if s % 2 == 0:
-                    D(kit.hat(), 0.05, 0.62)
+                    D("hat", kit.hat(), 0.05, 0.62)
             elif drums == "boombap" and on:
                 if s in (0, 7, 10):
-                    D(kit.kick(1, tone=48, punch=60), 0.3)
+                    D("kick", kit.kick(1, tone=48, punch=60), 0.3)
                 if s in (4, 12):
-                    D(kit.snare(), 0.13, 0.5, 0.1)
+                    D("snare", kit.snare(), 0.13, 0.5, 0.1)
                 if s % 2 == 0:
-                    D(kit.hat(), 0.03 if s % 4 else 0.05, 0.6)
+                    D("hat", kit.hat(), 0.03 if s % 4 else 0.05, 0.6)
             elif drums == "brushes":
                 if s % 4 == 0:
-                    D(kit.ride(), 0.05 * e, 0.65, 0.1)
+                    D("ride", kit.ride(), 0.05 * e, 0.65, 0.1)
                 if s % 4 == 3 and s != 15:
-                    D(kit.ride(), 0.03 * e, 0.65, 0.1)
+                    D("ride", kit.ride(), 0.03 * e, 0.65, 0.1)
                 if on and s % 2 == 0:
-                    D(kit.brush(), 0.07, 0.4)
+                    D("brush", kit.brush(), 0.07, 0.4)
                 if on and s in (0, 8):
-                    D(kit.kick_soft(), 0.16)
+                    D("kick_soft", kit.kick_soft(), 0.16)
                 if on and b % 4 == 3 and s == 14:
-                    D(kit.rim(), 0.08)
+                    D("rim", kit.rim(), 0.08)
             elif drums == "trap":
                 if on and s == 8:
-                    D(kit.clap(), 0.16, 0.5, 0.12)
+                    D("clap", kit.clap(), 0.16, 0.5, 0.12)
                 if e > 0.5:
-                    D(kit.hat(), 0.04, 0.62)
+                    D("hat", kit.hat(), 0.04, 0.62)
                     if b % 2 == 1 and s >= 12:
                         put(kit.hat(), t + beat / 8, 0.03, 0.62, verb=0)
             elif drums == "news" and on:
                 if s % 4 == 0:
-                    D(kit.kick(), 0.3)
+                    D("kick", kit.kick(), 0.3)
                 if s in (4, 12):
-                    D(kit.snare(), 0.15, 0.5, 0.15)
-                D(kit.hat(), 0.025 if s % 2 else 0.045, 0.6)
+                    D("snare", kit.snare(), 0.15, 0.5, 0.15)
+                D("hat", kit.hat(), 0.025 if s % 2 else 0.045, 0.6)
                 if s == 0 and b % 4 == 0:
-                    D(kit.timpani(1, hz(place_in(tonic, 36, 47))), 0.35, 0.5, 0.25)
+                    D("timpani", kit.timpani(1, hz(place_in(tonic, 36, 47))), 0.35, 0.5, 0.25)
             elif drums == "chip" and on:
                 if s in (0, 6, 8):
-                    D(kit.kick(1, tone=60, punch=120, length=0.12), 0.25)
+                    D("kick", kit.kick(1, tone=60, punch=120, length=0.12), 0.25)
                 if s in (4, 12):
-                    D(kit.chip_noise(), 0.12)
+                    D("chip_noise", kit.chip_noise(), 0.12)
                 if s % 2 == 0:
-                    D(kit.tick(), 0.05, 0.6)
+                    D("tick", kit.tick(), 0.05, 0.6)
             elif drums == "horror":
                 if s == 0 and b % 2 == 1 and e > 0.55:
-                    D(kit.heart(), 0.4, 0.5, 0.05)
+                    D("heart", kit.heart(), 0.4, 0.5, 0.05)
                 if s == 0 and b % 4 == 3:
                     put(kit.i_swell(hz(place_in(chords[b]["root"], 60, 72)), bar * 0.95, 1), t0, 0.06, 0.5, verb=0.6)
             elif drums == "quiz":
-                # часы тикают всегда, остальное — по энергии
+                # the clock always ticks, the rest follows the energy
                 if s % 4 == 0 and e > 0.4:
-                    D(kit.block(1, 1250 if (s // 4) % 2 == 0 else 950), 0.07, 0.3 + 0.4 * ((s // 4) % 2), 0.1)
+                    D("block", kit.block(1, 1250 if (s // 4) % 2 == 0 else 950), 0.07, 0.3 + 0.4 * ((s // 4) % 2), 0.1)
                 if on:
                     if s in (0, 8) or (s == 10 and b % 2) or (s == 6 and b % 4 == 3):
-                        D(kit.kick(1, tone=52, punch=80), 0.3)
+                        D("kick", kit.kick(1, tone=52, punch=80), 0.3)
                     if s in (4, 12):
-                        D(kit.clap(), 0.13, 0.52, 0.14)
-                        D(kit.snare(0.6), 0.07)
+                        D("clap", kit.clap(), 0.13, 0.52, 0.14)
+                        D("snare", kit.snare(0.6), 0.07)
                     if s % 2 == 1:
-                        D(kit.shaker(), 0.045, 0.7)
+                        D("shaker", kit.shaker(), 0.045, 0.7)
                     if s == 14 and b % 4 == 3:
-                        D(kit.hat(1, True), 0.04, 0.6, 0.1)
+                        D("hat", kit.hat(1, True), 0.04, 0.6, 0.1)
             elif drums == "clock":
                 if s % 4 == 0:
-                    D(kit.block(1, 1300 if (s // 4) % 2 == 0 else 900), 0.085, 0.3 + 0.4 * ((s // 4) % 2), 0.12)
+                    D("block", kit.block(1, 1300 if (s // 4) % 2 == 0 else 900), 0.085, 0.3 + 0.4 * ((s // 4) % 2), 0.12)
                 if on:
                     if s == 0:
-                        D(kit.kick_soft(), 0.22)
+                        D("kick_soft", kit.kick_soft(), 0.22)
                     if s == 12 and b % 2:
-                        D(kit.rim(), 0.06)
+                        D("rim", kit.rim(), 0.06)
                     if s % 4 == 2:
-                        D(kit.hat(), 0.025, 0.65)
+                        D("hat", kit.hat(), 0.025, 0.65)
 
-    # ---- шум пластинки
+    # ---- extra percussion from the packs (triangle, tambourine, congas…)
+    perc_inst = pick(pal["perc"]) if pal["perc"] and not M.sparse and chance(0.7) else None
+    if perc_inst:
+        pi = sampler.registry()[perc_inst]
+        patterns = {"offbeat": [2, 6, 10, 14], "eighths": [0, 2, 4, 6, 8, 10, 12, 14], "backbeat": [4, 12],
+                    "quarters": [0, 4, 8, 12], "clave": [0, 3, 6, 10, 12], "tumbao": [4, 6, 7, 12, 14, 15]}
+        steps16 = patterns.get(pi.pattern, patterns["offbeat"])
+        pan = 0.25 + 0.5 * R.random()
+        drum_note = sampler.GM_DRUM.get(perc_inst.split(".", 1)[1])
+        for b in range(bars):
+            for k, s in enumerate(steps16):
+                t = sw(b * bar + s * beat / 4, 1 if s % 4 == 2 else 0)
+                e = energy(t)
+                if e <= 0.62 or (t < 1.5 and fades):
+                    continue
+                g = 0.065 * e * (1.0 if s % 4 == 0 or len(steps16) <= 5 else 0.75)
+                put(kit.note(perc_inst, None, 0.5, 1.0, variant=(b * 7 + k) % 4), t, g, pan, verb=0.12)
+                if drum_note:
+                    events.setdefault(("drums", "drums"), []).append((round(t, 4), drum_note, 0.1,
+                                                                      int(clamp(g * 1500, 30, 120))))
+
+    # ---- effects from the packs at phrase starts: accents, risers into the downbeat, applause at the end
+    fx_used = []
+    if pal["fx"]:
+        reg = sampler.registry()
+        fx = [reg[i] for i in pal["fx"]]
+        inner = [f for f in fx if f.place in ("accent", "riser")]
+        for b in range(8, bars - 2, 8):
+            if not inner or not chance(0.5):
+                continue
+            f = pick(inner)
+            target = place_in(chords[b]["root"], 55, 67) if f.pitched else None
+            buf = kit.note(f.id, hz(target) if target else None, 2.0, 1.0, variant=b // 8)
+            start = b * bar - (len(buf) / SR if f.place == "riser" else 0)
+            put(buf, start, 0.11 * energy(b * bar), 0.35 + 0.3 * R.random(), verb=0.3)
+            fx_used.append(f.id)
+        outro = [f for f in fx if f.place == "outro"]
+        if outro and chance(0.55):
+            f = pick(outro)
+            buf = kit.note(f.id, None, 2.0, 1.0)
+            put(buf, max(bar, seconds - tail - 2.2 * bar), 0.09, 0.5, verb=0.2)
+            fx_used.append(f.id)
+
+    # ---- vinyl noise
     if M.vinyl:
         crackle = kit.noise(N)
         pops = kit.rng.random(N) > 0.997
         put(crackle * np.where(pops, 3.0, 0.25), 0, 0.012, 0.5, verb=0)
 
-    # ---- эффекты: эхо в такт и реверберация
+    # ---- effects: tempo-synced echo and reverb
     d_samples = int(beat * 0.75 * SR)
     dl, dr = pingpong(dly[0].astype(np.float64), dly[1].astype(np.float64), d_samples)
     dl, dr = biquad(dl, "lp", 3500), biquad(dr, "lp", 3500)
@@ -399,7 +497,7 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
         out_l, out_r = biquad(out_l, "lp", 5200), biquad(out_r, "lp", 5200)
     out_l, out_r = biquad(out_l, "hp", 35), biquad(out_r, "hp", 35)
 
-    # ---- мягкое ограничение и выравнивание громкости (≈ −16 dBFS RMS)
+    # ---- soft limiting and loudness matching (≈ −16 dBFS RMS)
     st = np.stack([out_l, out_r], axis=1)
     peak = float(np.max(np.abs(st))) or 1.0
     st = np.tanh(st * (1.4 / peak)) * 0.85
@@ -411,11 +509,10 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
         st[-fout:] *= np.linspace(1, 0, fout)[:, None]
 
     info = {
-        "mood": M.id, "name": M.name, "emoji": M.emoji, "seed": seed, "bpm": bpm,
-        "key": f"{NOTE_NAMES[tonic % 12]} · {SCALE_NAMES.get(scale_name, scale_name)}",
-        "chords": INST_NAMES.get(chord_inst, chord_inst), "chord_style": chord_style,
-        "lead": INST_NAMES.get(lead_inst, lead_inst) if lead_inst else "—",
-        "bass": INST_NAMES.get(bass_inst, bass_inst), "drums": drums, "prog": prog_kind,
-        "shape": shape, "seconds": round(seconds, 2), "intensity": round(intensity, 2),
+        "mood": M.id, "emoji": M.emoji, "seed": seed, "bpm": bpm, "tonic": tonic % 12, "scale": scale_name,
+        "chords": chord_inst, "chord_style": chord_style, "lead": lead_inst, "bass": bass_inst,
+        "bass_style": bass_style, "perc": perc_inst, "fx": sorted(set(fx_used)), "drums": drums,
+        "prog": prog_kind, "shape": shape, "seconds": round(seconds, 2), "intensity": round(intensity, 2),
+        "events": [(role, name, notes) for (role, name), notes in events.items()],
     }
     return Track(st.astype(np.float32), info)

@@ -1,11 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Сборка: pyinstaller moodbox.spec  →  dist/Moodbox.exe (один файл, без консоли)
+# Build: pyinstaller moodbox.spec  →  dist/Moodbox.exe (single file, no console)
 
 a = Analysis(
     ["main.py"],
     pathex=[],
     datas=[("assets", "assets")],
-    hiddenimports=["moodbox.worker"],
+    hiddenimports=["moodbox.worker", "soundfile"],
     excludes=[
         "tkinter", "matplotlib", "IPython", "pytest",
         "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",

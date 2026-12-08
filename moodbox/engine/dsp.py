@@ -1,6 +1,6 @@
-"""Базовая обработка звука: фильтры, огибающие, эхо, реверберация.
+"""Basic audio processing: filters, envelopes, echo, reverb.
 
-Всё векторизовано на numpy/scipy, чтобы минута музыки собиралась за пару секунд.
+Everything is vectorised with numpy/scipy so a minute of music renders in a couple of seconds.
 """
 from __future__ import annotations
 
@@ -22,13 +22,13 @@ def clamp(v, a, b):
 
 
 def taxis(dur: float) -> np.ndarray:
-    """Время в секундах для буфера длительностью dur."""
+    """Time axis in seconds for a buffer of length dur."""
     n = max(1, int(dur * SR))
     return np.arange(n, dtype=np.float64) / SR
 
 
 def env(t: np.ndarray, dur: float, a: float, r: float) -> np.ndarray:
-    """Трапеция: атака a, затухание r к концу dur."""
+    """Trapezoid envelope: attack a, release r towards the end of dur."""
     return np.maximum(0.0, np.minimum(np.minimum(t / a, 1.0), (dur - t) / r))
 
 
@@ -45,7 +45,7 @@ def sq(ph, w=0.5):
 
 
 def biquad(x: np.ndarray, kind: str, freq: float, q: float = 0.707) -> np.ndarray:
-    """Биквадратный фильтр RBJ. kind: lp | hp | bp."""
+    """RBJ biquad filter. kind: lp | hp | bp."""
     w = TAU * clamp(freq, 20, SR * 0.45) / SR
     cos, alpha = np.cos(w), np.sin(w) / (2 * q)
     if kind == "lp":
@@ -59,7 +59,7 @@ def biquad(x: np.ndarray, kind: str, freq: float, q: float = 0.707) -> np.ndarra
 
 
 def sweep_lp(x: np.ndarray, cutoff, block: int = 128) -> np.ndarray:
-    """Однополюсный НЧ с частотой среза cutoff(t), меняющейся по ходу звука."""
+    """One-pole low-pass whose cutoff(t) changes over the sound."""
     out = np.empty_like(x)
     y = 0.0
     for s in range(0, len(x), block):
@@ -71,7 +71,7 @@ def sweep_lp(x: np.ndarray, cutoff, block: int = 128) -> np.ndarray:
 
 
 def karplus(first: np.ndarray, n: int, decay: float, end: int) -> np.ndarray:
-    """Карплус–Стронг: щипковая струна. first — начальный шум длиной в период."""
+    """Karplus–Strong plucked string. first — the initial noise burst, one period long."""
     p = len(first)
     blocks = n // p + 2
     out = np.empty(blocks * p)
@@ -89,7 +89,7 @@ def karplus(first: np.ndarray, n: int, decay: float, end: int) -> np.ndarray:
 
 
 def pingpong(left: np.ndarray, right: np.ndarray, d: int, fb: float = 0.38):
-    """Эхо, перекидывающееся между каналами: L[n] += fb·R[n−d], R[n] += fb·L[n−d]."""
+    """Ping-pong echo between channels: L[n] += fb·R[n−d], R[n] += fb·L[n−d]."""
     n = len(left)
     for s in range(d, n, d):
         e = min(n, s + d)
@@ -98,7 +98,7 @@ def pingpong(left: np.ndarray, right: np.ndarray, d: int, fb: float = 0.38):
     return left, right
 
 
-# ---------- Фривёрб: считаем его импульсный отклик один раз, дальше свёртка ----------
+# ---------- Freeverb: its impulse response is computed once, then convolved ----------
 
 def _comb(x: np.ndarray, d: int, room: float, damp: float) -> np.ndarray:
     n = len(x)

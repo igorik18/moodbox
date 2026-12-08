@@ -1,4 +1,4 @@
-"""Пути к ресурсам — и из исходников, и из собранного PyInstaller exe."""
+"""Resource paths — both from the sources and from the PyInstaller exe."""
 from __future__ import annotations
 
 import os

@@ -1,7 +1,7 @@
-"""Бесконечное воспроизведение: микшер с плавными переходами между треками и вывод звука.
+"""Endless playback: a mixer with smooth crossfades between tracks, and audio output.
 
-Вывод: sounddevice (PortAudio, на Windows идёт вместе с пакетом), а если его нет —
-QAudioSink из Qt. Микшеру всё равно, кто у него просит сэмплы.
+Output: sounddevice (PortAudio, bundled with the package on Windows), or, if unavailable,
+Qt's QAudioSink. The mixer does not care who asks it for samples.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ class Voice:
     pos: int = 0
     gain: float = 1.0
     target: float = 1.0
-    step: float = 0.0           # изменение gain за сэмпл
+    step: float = 0.0           # gain change per sample
     tid: int = 0
 
     @property
@@ -30,7 +30,7 @@ class Voice:
 
 @dataclass
 class Mixer:
-    """Держит текущий трек и уходящие. Новый трек вступает кроссфейдом."""
+    """Holds the current track and the ones fading out. A new track comes in with a crossfade."""
     xfade: float = 3.0
     volume: float = 0.8
     paused: bool = True
@@ -39,17 +39,17 @@ class Mixer:
 
     def __post_init__(self):
         self.lock = threading.Lock()
-        self.pending: list[Voice] = []   # готовые следующие треки (очередь)
-        self._jump: Voice | None = None  # трек, на который надо перейти немедленно
-        self.on_track_started = None     # колбэк (info) — вызывается из аудиопотока
+        self.pending: list[Voice] = []   # ready next tracks (queue)
+        self._jump: Voice | None = None  # track to switch to immediately
+        self.on_track_started = None     # callback(info) — called from the audio thread
 
-    # ---------- управление (из GUI) ----------
+    # ---------- control (from the GUI) ----------
     def queue(self, data: np.ndarray, info: dict, tid: int):
         with self.lock:
             self.pending.append(Voice(data, info, tid=tid))
 
     def jump(self, data: np.ndarray, info: dict, tid: int, fade: float = 1.2):
-        """Сразу перейти на этот трек (смена настроения, «следующий»)."""
+        """Switch to this track right away (mood change, "next")."""
         with self.lock:
             self.pending.clear()
             self._start(Voice(data, info, tid=tid), fade)
@@ -72,11 +72,11 @@ class Mixer:
             return self.voices[-1] if self.voices and self.voices[-1].target > 0 else None
 
     def needs_more(self) -> bool:
-        """Нужно ли заранее готовить следующий трек."""
+        """Whether the next track should be prepared now."""
         with self.lock:
             return not self.pending
 
-    # ---------- внутреннее ----------
+    # ---------- internals ----------
     def _start(self, v: Voice, fade: float):
         n = max(1, int(fade * SR))
         for old in self.voices:
@@ -87,17 +87,17 @@ class Mixer:
         if cb:
             try:
                 cb(v.info)
-            except Exception:  # noqa: BLE001 — колбэк не должен ронять звук
+            except Exception:  # noqa: BLE001 — a callback must never break the audio
                 pass
 
     def render(self, frames: int) -> np.ndarray:
-        """Отдать frames стерео-сэмплов (float32). Вызывается из аудиопотока."""
+        """Return `frames` stereo samples (float32). Called from the audio thread."""
         out = np.zeros((frames, 2), np.float32)
         if self.paused:
             return out
         with self.lock:
             main = self.voices[-1] if self.voices else None
-            # пора подключать следующий трек?
+            # time to bring in the next track?
             if self.pending and (main is None or main.remaining <= self.xfade * SR):
                 self._start(self.pending.pop(0), self.xfade if main else 0.01)
             alive = []
@@ -118,7 +118,7 @@ class Mixer:
                 if v.remaining > 0 and not (v.target == 0 and v.gain <= 0):
                     alive.append(v)
             self.voices = alive
-        out *= self.volume ** 2  # громкость «на слух»
+        out *= self.volume ** 2  # perceptual volume curve
         np.clip(out, -1, 1, out=out)
         mono = out.mean(axis=1)
         k = min(len(mono), len(self.scope))
@@ -128,11 +128,11 @@ class Mixer:
 
 
 class Output:
-    """Вывод звука: sounddevice, если доступен, иначе Qt Multimedia."""
+    """Audio output: sounddevice when available, Qt Multimedia otherwise."""
 
     def __init__(self, mixer: Mixer):
         self.mixer = mixer
-        self.backend = "нет"
+        self.backend = "none"
         self.error = ""
         self._stream = None
         self._sink = None
@@ -179,16 +179,16 @@ class Output:
         fmt.setSampleFormat(QAudioFormat.SampleFormat.Float)
         dev = QMediaDevices.defaultAudioOutput()
         if dev.isNull():
-            raise RuntimeError("нет устройства вывода")
+            raise RuntimeError("no output device")
         self._dev = Pull()
         self._dev.open(QIODevice.OpenModeFlag.ReadOnly)
         self._sink = QAudioSink(dev, fmt)
-        self._sink.setBufferSize(SR * 8 // 4)  # ~250 мс
+        self._sink.setBufferSize(SR * 8 // 4)  # ~250 ms
         self._sink.start(self._dev)
 
     @property
     def ok(self) -> bool:
-        return self.backend != "нет"
+        return self.backend != "none"
 
     def close(self):
         try:

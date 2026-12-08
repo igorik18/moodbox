@@ -1,106 +1,144 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Moodbox — бесконечная музыка по настроению" width="100%">
+  <img src="docs/en/banner.png" alt="Moodbox — endless music by mood" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/igorik18/moodbox/actions/workflows/build.yml"><img src="https://github.com/igorik18/moodbox/actions/workflows/build.yml/badge.svg" alt="Windows build"></a>
+  <a href="https://github.com/igorik18/moodbox/actions/workflows/build.yml"><img src="https://github.com/igorik18/moodbox/actions/workflows/build.yml/badge.svg" alt="Build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Windows">
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/Qt-PySide6-41CD52?logo=qt&logoColor=white" alt="PySide6">
+  <img src="https://img.shields.io/badge/UI-English%20%7C%20Русский-8B6CFF" alt="English, Russian">
 </p>
 
 <p align="center">
-  <b>Выбираешь настроение, нажимаешь ▶, и музыка играет бесконечно.</b><br>
-  Каждый трек сочиняется и синтезируется кодом прямо на компьютере: без сэмплов, нейросетей и интернета.
+  <b>Pick a mood, press ▶, and the music never stops.</b><br>
+  Every track is composed on the spot by code on your computer: no AI, no internet, no loops repeating.
 </p>
 
 <p align="center">
-  <a href="https://github.com/igorik18/moodbox/releases/latest"><b>⬇ Скачать Moodbox.exe</b></a>
+  <a href="https://github.com/igorik18/moodbox/releases/latest"><b>⬇ Download Moodbox.exe</b></a>
   &nbsp;·&nbsp;
-  <a href="#-послушать">🎧 Послушать примеры</a>
+  <a href="#-instrument-packs">🎻 Instrument packs</a>
   &nbsp;·&nbsp;
-  <a href="#-запуск-на-windows">🚀 Запуск из исходников</a>
+  <a href="#-listen">🎧 Listen</a>
+  &nbsp;·&nbsp;
+  <a href="README.ru.md">🇷🇺 По-русски</a>
 </p>
 
 ---
 
-## 🎤 Шоу «Угадайка»
+## 🎤 Word-guessing show
 
-Три режима специально для игры в слова: под каждый этап шоу своя музыка.
+Three modes made for a word-guessing game show, one for each stage of a round.
 
 <p align="center">
-  <img src="docs/show-modes.png" alt="Режимы Угадайки: игра, раздумье, финал" width="100%">
+  <img src="docs/en/show-modes.png" alt="Show modes: game, thinking, finale" width="100%">
 </p>
 
-| | Режим | Как звучит |
+| | Mode | Sound |
 |---|---|---|
-| 🎤 | **Игра** | Задорный квиз-фанк, на фоне тикают часы, на смене фраз звенят колокольчики «дзынь» |
-| ⏳ | **Раздумье** | Тихий таймер и интрига, пока игроки думают |
-| 🏆 | **Финал** | Фанфары, медь, литавры: победа |
+| 🎤 | **Game** | Perky quiz funk with a ticking clock and a bright "ding" at phrase changes |
+| ⏳ | **Thinking** | A quiet timer and suspense while the players think |
+| 🏆 | **Finale** | Fanfares, brass and timpani: someone won |
 
-## 🎨 Ещё 10 настроений
+## 🎨 Ten more moods
 
 <p align="center">
-  <img src="docs/moods.png" alt="Лоуфай, хоррор, чиптюн" width="100%">
+  <img src="docs/en/moods.png" alt="Lo-fi, horror, chiptune" width="100%">
 </p>
 
-🧸 Игривая · 💥 Бодрая · ☕ Лоуфай · 🕵️ Нуар-джаз · 😎 Трэп / фонк · 🕯️ Хоррор · 🛋️ Ситком · 📺 Новости / спорт · 👾 Чиптюн · ☀️ Светлая
+🧸 Playful · 💥 Upbeat · ☕ Lo-fi · 🕵️ Noir jazz · 😎 Trap / phonk · 🕯️ Horror · 🛋️ Sitcom · 📺 News / sports · 👾 Chiptune · ☀️ Sunny
 
-Цвет окна, визуализатор и кнопки подстраиваются под выбранное настроение.
+The window colour, visualiser and buttons follow the selected mood.
 
-## ✨ Возможности
+## ✨ Features
 
-- **Бесконечный рандом.** Каждый трек длится около минуты, и у каждого своя тональность, темп,
-  гармония, инструменты и мелодия. Пока играет один трек, следующий уже готовится, и они
-  сменяются плавным переходом.
-- **🎲 Новый трек.** Не зашло — переключает сразу.
-- **🌙 Напор ⚡.** Ползунок от «спокойно, почти без ударных» до «драйв».
-- **История.** У каждого трека есть «зерно» (например, `K7Q2X`). Двойной клик по строке
-  истории сыграет тот же трек ещё раз.
-- **💾 Сохранить в WAV**, например чтобы вставить в монтаж.
-- **Запоминает** громкость, напор и последнее настроение.
+- **Endless and random.** Each track lasts about a minute and has its own key, tempo, harmony, instruments
+  and melody. The next one is composed while the current one plays, and they crossfade.
+- **🎲 New track** right away if you don't like this one.
+- **🌙 Intensity ⚡** from "calm, almost no drums" to "drive".
+- **🎚 Instruments.** Choose which instruments each mood may use, per part: chords, melody, bass,
+  percussion, effects. Add more with [instrument packs](#-instrument-packs).
+- **💾 WAV** of the current track, e.g. for a video edit.
+- **🎼 MIDI** of the current track: one track per instrument, drums on channel 10, the right tempo.
+  Open it in any DAW and replay it with your own plugins.
+- **History.** Every track has a *seed* (like `K7Q2X`); double-click a history line to hear that track again.
+- **English and Russian.** The `EN` / `RU` button in the corner switches the language.
+- Remembers volume, intensity, the last mood, language and instrument choices.
+
+### 🎻 Instrument packs
+
+Out of the box every sound is synthesised. Packs add real recorded instruments; they are published
+next to the exe in every [release](https://github.com/igorik18/moodbox/releases/latest):
+
+| Pack | What's inside | License |
+|---|---|---|
+| `moodbox-pack-vsco2.zip` · 31 MB | Orchestra from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE): violins, cellos, double bass, harp, French horn, trumpet, tuba, flute, clarinet, oboe, glockenspiel, xylophone, marimba, timpani, tubular bells, gong, cymbals and Latin percussion | CC0 |
+| `moodbox-pack-fluidr3.zip` · 50 MB | 33 instruments from the FluidR3 GM SoundFont: celesta, music box, Rhodes, harpsichord, clavinet, accordion, harmonica, nylon / steel / jazz / electric guitars, five basses, choir, brass section, sax, pan flute, ocarina, banjo, kalimba, steel drums, synth leads and pads | MIT |
+| `moodbox-pack-freesound.zip` · 2 MB | Effects from [Freesound](https://freesound.org): dark gong, wind chimes, singing bowl, crystal bell, harp glissando, reverse cymbal, drum roll, applause, crowd cheer | CC0 |
+
+**Installing:** in the player press **🎚 Instruments → Add pack…** and pick the zip. Or unzip it into an
+`instruments` folder next to `Moodbox.exe`. Every pack instrument is tagged with the moods it suits and
+joins them automatically; tick **Show all instruments** to put, say, a banjo into the finale.
+
+<p align="center">
+  <img src="docs/en/instruments.png" alt="Instruments dialog and track history" width="80%">
+</p>
+
+The packs are built by [`tools/build_packs.py`](tools/build_packs.py) straight from the original sources,
+so you can rebuild them or add your own: a pack is a folder of FLAC files with a small JSON description
+(see [`moodbox/engine/sampler.py`](moodbox/engine/sampler.py)).
 
 <details>
-<summary><b>🖼 Ещё скриншоты</b></summary>
+<summary><b>🖼 More screenshots</b></summary>
 <br>
 <p align="center">
-  <img src="docs/screen-show.png" width="32%">
-  <img src="docs/screen-finale.png" width="32%">
-  <img src="docs/screen-history.png" width="32%">
+  <img src="docs/en/screen-show.png" width="32%">
+  <img src="docs/en/screen-finale.png" width="32%">
+  <img src="docs/en/screen-history.png" width="32%">
 </p>
 </details>
 
-### ⌨ Горячие клавиши
+### ⌨ Hotkeys
 
-| Клавиша | Действие |
+| Key | Action |
 |---|---|
-| <kbd>Пробел</kbd> | играть / пауза |
-| <kbd>N</kbd> или <kbd>→</kbd> | новый трек |
-| <kbd>1</kbd> … <kbd>9</kbd> | выбор настроения (1–3 — режимы «Угадайки») |
-| <kbd>Ctrl</kbd>+<kbd>S</kbd> | сохранить трек |
+| <kbd>Space</kbd> | play / pause |
+| <kbd>N</kbd> or <kbd>→</kbd> | new track |
+| <kbd>1</kbd> … <kbd>9</kbd> | pick a mood (1–3 are the show modes) |
+| <kbd>I</kbd> | instruments |
+| <kbd>Ctrl</kbd>+<kbd>S</kbd> | save as WAV |
+| <kbd>Ctrl</kbd>+<kbd>M</kbd> | save as MIDI |
 
-## 🎧 Послушать
+## 🎧 Listen
 
-Примеры по 45 секунд, сгенерированы этим же плеером:
+45-second examples made by the player itself (built-in synths, no packs):
 
-- 🎤 [Угадайка: игра](docs/audio/ugadayka-igra.mp3)
-- ⏳ [Угадайка: раздумье](docs/audio/ugadayka-razdumye.mp3)
-- 🏆 [Угадайка: финал](docs/audio/ugadayka-final.mp3)
+- 🎤 [Show: game](docs/audio/ugadayka-igra.mp3)
+- ⏳ [Show: thinking](docs/audio/ugadayka-razdumye.mp3)
+- 🏆 [Show: finale](docs/audio/ugadayka-final.mp3)
 
-## 🚀 Запуск на Windows
+With the instrument packs:
 
-**Готовый exe.** Скачай `Moodbox.exe` из [последнего релиза](https://github.com/igorik18/moodbox/releases/latest)
-и запусти. Ничего устанавливать не нужно. Первый старт занимает несколько секунд, пока exe распаковывается.
+- 🏆 [Show: finale](docs/audio/finale-packs.mp3) — staccato trumpets, French horn, tuba, harp glissando
+- ⏳ [Show: thinking](docs/audio/think-packs.mp3) — tremolo violins, oboe, pizzicato cellos, claves
+- ☕ [Lo-fi](docs/audio/lofi-packs.mp3) — marimba, tenor sax, acoustic bass, singing bowl
 
-**Из исходников.** Нужен [Python 3.10+](https://www.python.org/downloads/); при установке отметь
-«Add python.exe to PATH».
+## 🚀 Running on Windows
 
-| Файл | Что делает |
+**Ready-made exe.** Download `Moodbox.exe` from the [latest release](https://github.com/igorik18/moodbox/releases/latest)
+and run it; nothing to install. The first start takes a few seconds while the exe unpacks. Windows SmartScreen
+may warn about an unsigned app: click **More info → Run anyway**.
+
+**From source.** You need [Python 3.10+](https://www.python.org/downloads/); tick "Add python.exe to PATH"
+when installing.
+
+| File | What it does |
 |---|---|
-| `run.bat` | запускает плеер; в первый раз сам создаёт `.venv` и ставит зависимости |
-| `build.bat` | собирает один файл `dist\Moodbox.exe` |
+| `run.bat` | starts the player; creates `.venv` and installs the dependencies when needed |
+| `build.bat` | builds a single `dist\Moodbox.exe` |
 
-Или вручную:
+Or by hand:
 
 ```bat
 py -m venv .venv
@@ -108,73 +146,88 @@ py -m venv .venv
 .venv\Scripts\python main.py
 ```
 
-### Сборка на GitHub
+It also runs on Linux and macOS from source (`python main.py`).
 
-В [`.github/workflows/build.yml`](.github/workflows/build.yml) настроена сборка на `windows-latest`:
+### Builds on GitHub
 
-- каждый пуш в `main` собирает `Moodbox.exe`; его можно скачать во вкладке **Actions** → нужный запуск → **Artifacts**;
-- тег `v*` дополнительно публикует **Release** с exe:
+[`.github/workflows/build.yml`](.github/workflows/build.yml):
+
+- every push to `main` builds `Moodbox.exe` on `windows-latest`, tests it, and builds the instrument packs;
+  both are in the run's **Artifacts**;
+- a `v*` tag also publishes a **Release** with the exe and the three packs:
 
 ```bash
-git tag v1.0.0
+git tag v1.1.0
 git push --tags
 ```
 
-## 🛠 Командная строка
+## 🛠 Command line
 
-Трек можно получить в WAV и без окна. Одно и то же зерно с тем же настроением и напором
-всегда даёт один и тот же трек.
+Render a track to WAV (and MIDI) without the window. The same seed, mood, intensity and instruments always give
+the same track.
 
 ```bash
-python main.py --list
-python main.py --render show --seed K7Q2X --out show.wav
-python main.py --render think --seed проба1 --seconds 40 --intensity 0.8 --out think.wav
+python main.py --list                                   # moods and installed instruments
+python main.py --render show --seed K7Q2X --out show.wav --midi show.mid
+python main.py --render think --seed test1 --seconds 40 --intensity 0.8 --out think.wav
+python main.py --render finale --no-packs --out synth-only.wav
 ```
 
-## 🎼 Как это работает
+## 🎼 How it works
 
-Настроение — это не плейлист, а **палитра**: диапазон темпа, лады, набор аккордовых
-последовательностей, инструменты, манера аккомпанемента и ритм ударных. Из палитры по
-случайному зерну собирается трек:
+A mood is not a playlist but a **palette**: a tempo range, scales, a set of chord progressions, instruments,
+an accompaniment style and a drum groove. A random seed turns the palette into a track:
 
-1. **Гармония.** Последовательность из 4–8 тактов, аккорды с плавным голосоведением.
-2. **Аккомпанемент.** Арпеджио, «пружинка», джазовый комп, стабы или остинато.
-3. **Бас.** Корни, октавы, шагающий бас или 808.
-4. **Мелодия.** Мотив на 2 такта, повтор, вариация и ответ (AABA'); на сильных долях звучат ноты аккорда.
-5. **Ударные.** Свой набор у каждого настроения: от щёток до трэп-хэтов и тиканья часов.
-6. **Форма.** Энергия меняется по ходу трека: дуга, разгон или брейк посередине.
-7. **Сведение.** Эхо в такт, реверберация (Freeverb), мягкий лимитер, выравнивание громкости.
+1. **Harmony.** A 4- or 8-bar progression; each chord is voiced to move the voices as little as possible.
+2. **Accompaniment.** Arpeggios, bounce, jazz comping, stabs or ostinato.
+3. **Bass.** Roots, octaves, walking bass or 808.
+4. **Melody.** A 2-bar motif, its repeat, a variation and an answer (AABA'); strong beats land on chord tones.
+5. **Drums.** Each mood has its own groove, from brushes to trap hats and a ticking clock. Packs add a
+   percussion layer (triangle, congas, tambourine…).
+6. **Form.** Energy follows a curve: an arc, a build-up, or a break in the middle. Pack effects mark the
+   phrase starts: a gong, a riser into the downbeat, applause at the end of a finale.
+7. **Mix.** Tempo-synced echo, Freeverb reverb, a soft limiter and loudness matching.
 
-Все инструменты синтезируются: щипковая струна (Карплус–Стронг), FM-электропиано, пианино,
-маримба, ксилофон, вибрафон, шкатулка, калимба, струнные, хор, медь, 8-бит, саб-бас, 808 и
-ударные. Минута музыки генерируется примерно за 1–2 секунды в фоновом процессе, поэтому
-интерфейс и звук не подтормаживают.
+The built-in instruments are all synthesised: a plucked string (Karplus–Strong), FM electric piano, piano,
+marimba, xylophone, vibraphone, music box, kalimba, strings, choir, brass, 8-bit, sub bass, 808 and drums.
+A minute of music takes about 1–2 seconds to compute in a background process, so the UI and audio never stutter.
 
-### Своё настроение
+### Your own mood
 
-Всё описано в [`moodbox/engine/moods.py`](moodbox/engine/moods.py). Скопируй любой `Mood(...)`,
-поменяй `id`, название, эмодзи, цвет и состав, и плитка сама появится в плеере.
+Everything is in [`moodbox/engine/moods.py`](moodbox/engine/moods.py). Copy any `Mood(...)`, change the `id`,
+emoji, colour and ingredients, add its names to [`moodbox/i18n.py`](moodbox/i18n.py), and the tile appears in
+the player.
 
-- Новый ритм ударных добавляется в [`composer.py`](moodbox/engine/composer.py), в блок «ударные».
-- Новый инструмент — метод `i_<имя>` в [`instruments.py`](moodbox/engine/instruments.py).
+- A new drum groove goes into [`composer.py`](moodbox/engine/composer.py), in the drums section.
+- A new synth instrument is an `i_<name>` method in [`instruments.py`](moodbox/engine/instruments.py).
+- A new sampled instrument is a folder in a pack.
 
-## 📁 Структура
+## 📁 Layout
 
 ```
-main.py                    точка входа: плеер или CLI
+main.py                    entry point: player or CLI
 moodbox/
 ├─ engine/
-│  ├─ dsp.py               фильтры, эхо, реверберация
-│  ├─ instruments.py       синтез инструментов и ударных
-│  ├─ moods.py             лады, аккорды, последовательности, настроения
-│  └─ composer.py          сборка трека по зерну
-├─ audio.py                микшер с кроссфейдами и вывод звука
-├─ worker.py               генерация в фоновых процессах
-├─ ui/                     окно и нарисованные виджеты (PySide6)
-└─ cli.py                  рендер в WAV
-tools/                     иконка и картинки для README
+│  ├─ dsp.py               filters, echo, reverb
+│  ├─ instruments.py       synth instruments and drums
+│  ├─ sampler.py           sampled instruments from packs
+│  ├─ moods.py             scales, chords, progressions, moods
+│  └─ composer.py          building a track from a seed
+├─ audio.py                mixer with crossfades and audio output
+├─ worker.py               composing in background processes
+├─ export.py               WAV and MIDI
+├─ midi.py                 tiny MIDI file writer
+├─ i18n.py                 English and Russian texts
+├─ ui/                     window, instruments dialog, painted widgets (PySide6)
+└─ cli.py                  command line
+tools/                     instrument packs, screenshots, icon and README pictures
 ```
 
-Звук выводится через [`sounddevice`](https://python-sounddevice.readthedocs.io/): PortAudio
-идёт вместе с пакетом на Windows. Если он недоступен, плеер переключается на Qt Multimedia,
-но для этого нужен полный пакет `PySide6` вместо `PySide6-Essentials`.
+Audio goes out through [`sounddevice`](https://python-sounddevice.readthedocs.io/) (PortAudio ships with the
+package on Windows). If it is unavailable the player falls back to Qt Multimedia, which needs the full `PySide6`
+package instead of `PySide6-Essentials`. Samples are read with [`soundfile`](https://python-soundfile.readthedocs.io/).
+
+## 📜 License notes
+
+The instrument packs keep their own licenses, which are included in each zip: VSCO 2 CE and the Freesound
+effects are CC0 (public domain), FluidR3 GM is MIT.

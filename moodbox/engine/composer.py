@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import sampler
+from . import sampler, words
 from .dsp import SR, biquad, clamp, hz, pingpong, reverb
 from .instruments import Kit
 from .moods import MOODS, PROG, Q, SCALES
@@ -80,11 +80,14 @@ class Track:
 
 def compose(mood: str = "show", seed: str = "default", seconds: float | None = None,
             intensity: float = 1.0, fades: bool = True, tail: float = 2.5,
-            palette: dict | None = None) -> Track:
+            palette: dict | None = None, word: str | None = None) -> Track:
     """Build a track. seconds=None picks the length itself (whole bars + tail).
 
     palette: role → list of instrument ids to choose from (see default_palette); missing or empty roles
-    fall back to the mood's defaults. Pack instruments are "<pack>.<inst>"."""
+    fall back to the mood's defaults. Pack instruments are "<pack>.<inst>".
+
+    word: compose from a word or a nickname — it replaces the seed and its letters become the melody
+    (see words.py). Such a track always has a melody, even if the palette allows none."""
     M = MOODS.get(mood) or MOODS["show"]
     pal = default_palette(M.id)
     for role, ids in (palette or {}).items():
@@ -94,6 +97,11 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
     for role in ("chords", "bass"):
         pal[role] = pal[role] or list(getattr(M, role))
     pal["lead"] = pal["lead"] or [None]
+    if word is not None:
+        seed = words.normalize(word)
+        if not seed:
+            raise ValueError("the word has no letters or digits")
+        pal["lead"] = [i for i in pal["lead"] if i] or [i for i in M.lead if i]
     R = random.Random(_hash(f"{seed}|{M.id}"))
     kit = Kit(np.random.default_rng(_hash(seed) ^ 0x9E3779B9))
 
@@ -293,7 +301,38 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
                 B(m, sw(t0 + qn * beat, 0), beat * 0.95, 0.8 if qn else 1)
 
     # ---- melody: a 2-bar motif, repeat, variation, answer (AABA')
-    if lead_inst:
+    if lead_inst and word is not None:  # the letters of the word, again and again
+        scale = SCALES.get(M.mel_scale, SCALES["major"])
+        L = len(scale)
+        low = tonic + (24 if tonic <= 50 else 12)
+        notes, total = words.motif(seed)
+        # a phrase takes 2 bars, or 4 for a long word; very long words are said twice as fast
+        base = 1.0 if M.sparse else 0.5
+        unit, span = next(((base / k, n) for k in (1, 2, 4) for n in (2, 4) if total * base / k <= n * 4 - 0.5))
+        short = total * unit <= 4  # fits in one bar: the second bar can echo it
+        for b in range(1, bars, span):
+            phrase = ((b - 1) // span) % 4  # 0 the word, 1 again with an echo, 2 a third higher, 3 again + tonic
+            says = [0, 4] if short and phrase in (1, 3) else [0]
+            for n_say, offset in enumerate(says):
+                for i, (start, n, deg) in enumerate(notes):
+                    last = i == len(notes) - 1
+                    bt = offset + start * unit
+                    t = b * bar + bt * beat
+                    dd = deg + (2 if phrase == 2 else 0)
+                    if last and phrase == 3 and n_say == len(says) - 1:
+                        dd = 0 if deg < 4 else L
+                    m = low + scale[dd % L] + 12 * (dd // L)
+                    ln = n * unit
+                    if last:  # the last letter rings
+                        ln = max(ln, min(2.0, (offset + 4 if short else span * 4) - bt))
+                    c = chords[min(bars - 1, int(bt // 4) + b)]
+                    pcs = {x % 12 for x in c["tones"]}
+                    if (bt % 1 == 0 or ln >= 1) and m % 12 not in pcs:  # a semitone clash → the chord tone next to it
+                        m += next((s for s in (-1, 1) if (m + s) % 12 in pcs), 0)
+                    gain = (0.24 if M.sparse else 0.15) * max(energy(t), 0.6) * (0.65 if n_say else 1)
+                    play("lead", lead_inst, m, sw(t, 1 if bt % 1 == 0.5 else 0), ln * beat * 0.92, 0.9, gain,
+                         0.4 + 0.2 * R.random(), delay=0.18)
+    elif lead_inst:
         scale = SCALES.get(M.mel_scale, SCALES["major"])
         L = len(scale)
 
@@ -509,7 +548,8 @@ def compose(mood: str = "show", seed: str = "default", seconds: float | None = N
         st[-fout:] *= np.linspace(1, 0, fout)[:, None]
 
     info = {
-        "mood": M.id, "emoji": M.emoji, "seed": seed, "bpm": bpm, "tonic": tonic % 12, "scale": scale_name,
+        "mood": M.id, "emoji": M.emoji, "seed": seed,
+        "word": words.clean(word) if word is not None else None, "bpm": bpm, "tonic": tonic % 12, "scale": scale_name,
         "chords": chord_inst, "chord_style": chord_style, "lead": lead_inst, "bass": bass_inst,
         "bass_style": bass_style, "perc": perc_inst, "fx": sorted(set(fx_used)), "drums": drums,
         "prog": prog_kind, "shape": shape, "seconds": round(seconds, 2), "intensity": round(intensity, 2),

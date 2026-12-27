@@ -5,16 +5,18 @@ import os
 
 from PySide6.QtCore import QSettings, QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QRadialGradient, QShortcut
-from PySide6.QtWidgets import (QFileDialog, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMainWindow, QPushButton, QScrollArea, QSlider, QVBoxLayout, QWidget)
 
 from .. import __version__, i18n
 from ..audio import Mixer, Output
-from ..engine import MOODS, MOODS_GROUP, SHOW, SR
+from ..engine import MOODS, MOODS_GROUP, SHOW, SR, words
 from ..export import save_midi, save_wav
 from ..i18n import inst_name, key_name, mood_hint, mood_name, tr
+from ..orders import OrdersClient
 from ..worker import Generator, new_seed
 from .lineup import LineupDialog, effective_palette
+from .orders import OrderPlayer, OrdersDialog, OrdersPanel
 from .widgets import MoodTile, RoundButton, ThinProgress, Visualizer, font
 
 STYLE = """
@@ -37,6 +39,14 @@ QListWidget::item:selected { background: rgba(255,255,255,0.12); color: #fff; }
 QToolTip { background: #24242e; color: #fff; border: 1px solid #3a3a48; padding: 4px 6px; }
 QPushButton#lang { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);
                    border-radius: 9px; padding: 2px 8px; color: rgba(255,255,255,0.8); }
+QLineEdit#word { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+                 border-radius: 12px; padding: 8px 12px; selection-background-color: ACCENT; }
+QLineEdit#word:focus { border: 1px solid ACCENT; }
+QPushButton#wordPlay { background: rgba(255,255,255,0.1); border: none; border-radius: 12px; padding: 8px 16px; }
+QPushButton#wordPlay:hover { background: rgba(255,255,255,0.18); }
+QFrame#orders { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; }
+QPushButton#small { background: rgba(255,255,255,0.1); border: none; border-radius: 8px; padding: 4px 10px; }
+QPushButton#small:hover { background: rgba(255,255,255,0.2); }
 QPushButton#lang:hover { background: rgba(255,255,255,0.14); color: #fff; }
 """
 
@@ -87,8 +97,14 @@ class MainWindow(QMainWindow):
         self.epoch = 0             # grows on mood change — results of older requests are dropped
         self.prefetching = False   # the next track has been requested
         self.waiting_jump = False  # waiting for a track to switch to right away
+        self.word_wait: str | None = None  # the word being composed, if waiting_jump is for one
         self.track_no = 0
         self.tiles: dict[str, MoodTile] = {}
+
+        # music orders from the stream chat
+        self.orders_on = str(self.settings.value("orders/on", "true")) == "true"
+        self.orders = OrderPlayer(self, OrdersClient(self))
+        self.orders.client.failed.connect(self._order_failed)
 
         self.trackReady.connect(self._on_ready)
         self.trackStarted.connect(self._on_started)
@@ -98,6 +114,7 @@ class MainWindow(QMainWindow):
         self.timer = QTimer(self, interval=250, timeout=self._tick)
         self.timer.start()
         self.resize(470, 880)
+        self.orders.client.start(str(self.settings.value("orders/token", "")))
         self.setMinimumSize(420, 620)
 
     # ---------------- interface ----------------
@@ -190,6 +207,24 @@ class MainWindow(QMainWindow):
         self.btn_midi.clicked.connect(self.save_midi)
         self.btn_lineup.clicked.connect(self.open_lineup)
 
+        # music from a word
+        word_row = QHBoxLayout()
+        word_row.setSpacing(8)
+        self.word = QLineEdit()
+        self.word.setObjectName("word")
+        self.word.setFont(font(10.5))
+        self.word.setMaxLength(words.MAX_WORD)
+        self.word.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.word.returnPressed.connect(self.play_word)
+        self.btn_word = QPushButton()
+        self.btn_word.setObjectName("wordPlay")
+        self.btn_word.setFont(font(10, QFont.Weight.DemiBold))
+        self.btn_word.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_word.clicked.connect(self.play_word)
+        word_row.addWidget(self.word, 1)
+        word_row.addWidget(self.btn_word)
+        lay.addLayout(word_row)
+
         # volume and intensity
         sliders = QGridLayout()
         sliders.setHorizontalSpacing(10)
@@ -224,6 +259,14 @@ class MainWindow(QMainWindow):
             s.setFont(font(8.5, QFont.Weight.DemiBold))
             il.addWidget(s)
             self.sections[key] = s
+
+        section("section_orders")
+        self.orders_panel = OrdersPanel(self.orders)
+        self.orders_panel.openSettings.connect(self.open_orders)
+        self.orders_panel.toggled.connect(self._toggle_orders)
+        self.orders_panel.skipped.connect(self.next_track)
+        il.addWidget(self.orders_panel)
+        il.addSpacing(6)
 
         section("section_show")
         show_row = QHBoxLayout()
@@ -268,6 +311,10 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+S"), self, self.save_track)
         QShortcut(QKeySequence("Ctrl+M"), self, self.save_midi)
         QShortcut(QKeySequence(Qt.Key.Key_I), self, self.open_lineup)
+        QShortcut(QKeySequence(Qt.Key.Key_W), self, self._focus_word)
+        esc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.word, self.word.clearFocus)
+        esc.setContext(Qt.ShortcutContext.WidgetShortcut)
+        root.setFocusPolicy(Qt.FocusPolicy.ClickFocus)  # a click outside the field gives the keys back
         for k, mid in enumerate(list(MOODS)[:9]):
             QShortcut(QKeySequence(str(k + 1)), self, lambda mid=mid: self._select_mood(mid))
 
@@ -290,8 +337,13 @@ class MainWindow(QMainWindow):
         self.btn_next.setToolTip(tr("tip_next"))
         self.btn_lineup.setToolTip(tr("tip_lineup"))
         self.energy.setToolTip(tr("tip_energy"))
+        self.word.setPlaceholderText(tr("word_hint"))
+        self.word.setToolTip(tr("tip_word"))
+        self.btn_word.setText(tr("word_play"))
+        self.btn_word.setToolTip(tr("tip_word"))
         for key, lab in self.sections.items():
             lab.setText(tr(key).upper())
+        self.orders_panel.refresh()
         for t in self.tiles.values():
             t.retranslate()
         for k in range(self.history.count()):
@@ -330,7 +382,8 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(STYLE.replace("ACCENT", color))
 
     # ---------------- logic ----------------
-    def _select_mood(self, mid: str, initial=False, seed: str | None = None):
+    def _select_mood(self, mid: str, initial=False, seed: str | None = None,
+                     word: str | None = None):
         m = MOODS[mid]
         for k, t in self.tiles.items():
             t.setChecked(k == mid)
@@ -345,24 +398,46 @@ class MainWindow(QMainWindow):
         self.epoch += 1
         self.mixer.clear_pending()
         self.prefetching = False
+        self.orders.outdated()
+        if self.orders.on_air and not seed:  # a paid order plays to its end, the new mood starts after it
+            self._flash(tr("mood_later"))
+            return
         if not self.mixer.paused or seed:
-            self._request(jump=True, seed=seed)
+            self._request(jump=True, seed=seed, word=word)
             if seed and self.mixer.paused:
                 self._play(True)
         else:
+            self.waiting_jump = False  # a track still being composed belongs to the old mood
+            self.word_wait = None
             self.mixer.reset()  # paused: the old track is not needed any more
             self._show_idle()
 
-    def _request(self, jump: bool, seed: str | None = None):
+    def _request(self, jump: bool, seed: str | None = None, word: str | None = None):
         epoch = self.epoch
         seed = seed or new_seed()
         if jump:
             self.waiting_jump = True
-            self.np_sub.setText(tr("building", name=mood_name(self.mood_id)))
+            self.word_wait = word
+            self.np_sub.setText(tr("building_word", word=word) if word
+                                else tr("building", name=mood_name(self.mood_id)))
         else:
             self.prefetching = True
-        fut = self.gen.submit(self.mood_id, seed, self.intensity, effective_palette(self.settings, self.mood_id))
+        fut = self.gen.submit(self.mood_id, seed, self.intensity, effective_palette(self.settings, self.mood_id),
+                              word)
         fut.add_done_callback(lambda f: self.trackReady.emit((epoch, jump, f)))
+
+    def play_word(self):
+        """Switch to a track composed from the word in the field; random tracks follow it."""
+        word = words.clean(self.word.text())
+        if not words.normalize(word):
+            self._flash(tr("word_empty"))
+            return
+        self.word.clearFocus()
+        self._select_mood(self.mood_id, seed=words.normalize(word), word=word)
+
+    def _focus_word(self):
+        self.word.setFocus()
+        self.word.selectAll()
 
     def _on_ready(self, payload):
         epoch, jump, fut = payload
@@ -374,10 +449,12 @@ class MainWindow(QMainWindow):
             audio, info = fut.result()
         except Exception as e:  # noqa: BLE001
             self.waiting_jump = False
+            self.word_wait = None
             self.np_sub.setText(tr("gen_error", e=e))
             return
         if jump or self.waiting_jump:
             self.waiting_jump = False
+            self.word_wait = None
             self.mixer.jump(audio, info, epoch, fade=1.2 if not self.mixer.paused else 0.02)
         else:
             self.mixer.queue(audio, info, epoch)
@@ -393,8 +470,13 @@ class MainWindow(QMainWindow):
             self.history.takeItem(self.history.count() - 1)
 
     @staticmethod
+    def _word_text(info) -> str:
+        order = info.get("order")
+        return (info.get("word") or "") + (f" ({order['user']})" if order else "")
+
+    @staticmethod
     def _history_text(info) -> str:
-        return f"{info['emoji']}  {mood_name(info['mood'])}  ·  {info['seed']}  ·  {info['bpm']} BPM, {key_name(info)}"
+        return f"{info['emoji']}  {mood_name(info['mood'])}  ·  {MainWindow._word_text(info) or info['seed']}  ·  {info['bpm']} BPM, {key_name(info)}"
 
     def _show_idle(self):
         m = MOODS[self.mood_id]
@@ -406,7 +488,13 @@ class MainWindow(QMainWindow):
     def _show_info(self, info):
         self.np_emoji.setText(info["emoji"])
         self.np_title.setText(mood_name(info["mood"]))
-        self.np_sub.setText(tr("track_n", n=info.get("no", self.track_no), seed=info["seed"]))
+        no = info.get("no", self.track_no)
+        if info.get("order"):
+            self.np_sub.setText(tr("track_order", word=info["word"], user=info["order"]["user"]))
+            self._set_chips(info)
+            return
+        self.np_sub.setText(tr("track_word", n=no, word=info["word"]) if info.get("word")
+                            else tr("track_n", n=no, seed=info["seed"]))
         self._set_chips(info)
 
     def _set_chips(self, info):
@@ -430,6 +518,7 @@ class MainWindow(QMainWindow):
         self.chip_inst.setToolTip(tip)
 
     def _tick(self):
+        self.orders.tick()
         v = self.mixer.current()
         if v is not None:
             self.progress.set(v.pos / max(1, len(v.data)))
@@ -442,6 +531,8 @@ class MainWindow(QMainWindow):
     def _play(self, on: bool):
         self.mixer.paused = not on
         self.btn_play.set_icon("pause" if on else "play")
+        self.orders.tick()  # orders are not accepted while the player is paused
+        self.orders_panel.refresh()
 
     def toggle_play(self):
         if self.mixer.paused:
@@ -454,6 +545,8 @@ class MainWindow(QMainWindow):
     def next_track(self):
         if self.mixer.paused:
             self._play(True)
+        if self.orders.skip():
+            return
         with self.mixer.lock:
             nxt = self.mixer.pending.pop(0) if self.mixer.pending else None
             if nxt is not None:
@@ -477,13 +570,47 @@ class MainWindow(QMainWindow):
         self._flash(tr("intensity_later"))
 
     def _drop_prefetch(self):
-        was_waiting = self.waiting_jump
+        was_waiting, word = self.waiting_jump, self.word_wait
         self.epoch += 1
         self.mixer.clear_pending()
         self.prefetching = False
         self.waiting_jump = False
         if was_waiting:  # the track being composed is now outdated — compose a fresh one
-            self._request(jump=True)
+            self._request(jump=True, word=word)
+
+    # ---------------- chat orders ----------------
+    def order_compose(self, order: dict):
+        word = order["word"]
+        return self.gen.submit(self.mood_id, words.normalize(word), self.intensity,
+                               effective_palette(self.settings, self.mood_id), word)
+
+    def order_jump(self, audio, info, fade: float):
+        """Cut to an ordered track; whatever was being composed for the air is dropped."""
+        self.epoch += 1
+        self.prefetching = False
+        self.waiting_jump = False
+        self.word_wait = None
+        self.mixer.jump(audio, info, self.epoch, fade=fade)
+
+    def _toggle_orders(self, on: bool):
+        self.orders_on = on
+        self.settings.setValue("orders/on", "true" if on else "false")
+        self.orders.tick()
+        self.orders_panel.refresh()
+
+    def _order_failed(self, action: str):
+        self._flash(tr("orders_failed_test" if action == "test" else "orders_failed"), 5000)
+
+    def open_orders(self):
+        token = str(self.settings.value("orders/token", ""))
+        dlg = OrdersDialog(self.orders, token, MOODS[self.mood_id].color, self)
+        if dlg.exec():
+            new, cfg = dlg.values()
+            if new != token or self.orders.status in ("off", "denied", "replaced"):
+                self.settings.setValue("orders/token", new)
+                self.orders.client.start(new)
+            elif self.orders.status == "online":
+                self.orders.client.send("cfg", cfg=cfg)
 
     def open_lineup(self):
         dlg = LineupDialog(self.settings, self.mood_id, MOODS[self.mood_id].color, self)
@@ -496,7 +623,7 @@ class MainWindow(QMainWindow):
         if info.get("intensity"):
             self.intensity = info["intensity"]
             self.energy.setValue(int(self.intensity * 100))
-        self._select_mood(info["mood"], seed=info["seed"])
+        self._select_mood(info["mood"], seed=info["seed"], word=info.get("word"))
 
     def _save_path(self, title: str, ext: str, filt: str):
         v = self.mixer.current()
@@ -506,8 +633,8 @@ class MainWindow(QMainWindow):
         info = v.info
         folder = (QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MusicLocation)
                   or os.path.expanduser("~"))
-        path, _ = QFileDialog.getSaveFileName(self, title, os.path.join(folder, f"{info['mood']}-{info['seed']}.{ext}"),
-                                              filt)
+        name = "".join(c if c.isalnum() or c in "-_" else "_" for c in info["seed"])  # a word may hold / or ?
+        path, _ = QFileDialog.getSaveFileName(self, title, os.path.join(folder, f"{info['mood']}-{name}.{ext}"), filt)
         return (path or None), v
 
     def save_track(self):
@@ -524,6 +651,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, e):  # noqa: N802
         self.mixer.paused = True
+        self.orders.client.stop()
         self.out.close()
         self.gen.shutdown()
         super().closeEvent(e)

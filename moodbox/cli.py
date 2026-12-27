@@ -9,7 +9,7 @@ import argparse
 import sys
 
 from . import i18n
-from .engine import MOODS, compose, sampler
+from .engine import MOODS, compose, sampler, words
 from .export import save_midi, save_wav
 
 
@@ -24,6 +24,7 @@ def run(argv: list[str]) -> int:
     ap.add_argument("--list", action="store_true", help="list moods and installed instruments")
     ap.add_argument("--render", metavar="MOOD", help="mood id, e.g. show")
     ap.add_argument("--seed", default="default", help="same seed → same track")
+    ap.add_argument("--word", help="compose from a word or a nickname: it replaces the seed, its letters are the melody")
     ap.add_argument("--seconds", type=float, default=None, help="length; by default the same as in the player")
     ap.add_argument("--intensity", type=float, default=1.0, help="0.6–1.25")
     ap.add_argument("--out", default="track.wav", help="WAV file")
@@ -48,11 +49,14 @@ def run(argv: list[str]) -> int:
     if not a.render:
         ap.print_help()
         return 1
+    if a.word is not None and not words.normalize(a.word):
+        ap.error("--word needs at least one letter or digit")
     palette = {"chords": [], "lead": [], "bass": [], "perc": [], "fx": []} if a.no_packs else None
     if a.no_packs:
         m = MOODS.get(a.render) or MOODS["show"]
         palette.update(chords=list(m.chords), lead=list(m.lead), bass=list(m.bass))
-    tr = compose(a.render, a.seed, a.seconds, intensity=a.intensity, fades=True, palette=palette)
+    tr = compose(a.render, a.seed, a.seconds, intensity=a.intensity, fades=True, palette=palette,
+                 word=a.word)
     save_wav(a.out, tr.audio, fade_in=0, fade_out=0)
     if a.midi:
         save_midi(a.midi, tr.info, names=lambda i: i18n.inst_name(i, "en"))

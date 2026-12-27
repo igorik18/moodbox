@@ -56,6 +56,10 @@ The window colour, visualiser and buttons follow the selected mood.
 - **Endless and random.** Each track lasts about a minute and has its own key, tempo, harmony, instruments
   and melody. The next one is composed while the current one plays, and they crossfade.
 - **🎲 New track** right away if you don't like this one.
+- **🔤 Music from a word.** Type a word or a nickname and press Enter: its letters become the melody, and the word
+  itself is the seed. The same word in the same mood, with the same intensity and instruments, gives the same track.
+- **💬 Orders from chat.** Connected to the [chat-bridge.fun](https://chat-bridge.fun) word-guessing game, the player
+  takes words from viewers: an order cuts the random music off at once, further orders wait in a queue.
 - **🌙 Intensity ⚡** from "calm, almost no drums" to "drive".
 - **🎚 Instruments.** Choose which instruments each mood may use, per part: chords, melody, bass,
   percussion, effects. Add more with [instrument packs](#-instrument-packs).
@@ -170,6 +174,7 @@ the same track.
 python main.py --list                                   # moods and installed instruments
 python main.py --render show --seed K7Q2X --out show.wav --midi show.mid
 python main.py --render think --seed test1 --seconds 40 --intensity 0.8 --out think.wav
+python main.py --render show --word watermelon --out word.wav   # music from a word
 python main.py --render finale --no-packs --out synth-only.wav
 ```
 
@@ -182,6 +187,8 @@ an accompaniment style and a drum groove. A random seed turns the palette into a
 2. **Accompaniment.** Arpeggios, bounce, jazz comping, stabs or ostinato.
 3. **Bass.** Roots, octaves, walking bass or 808.
 4. **Melody.** A 2-bar motif, its repeat, a variation and an answer (AABA'); strong beats land on chord tones.
+   In a track from a word every letter is a fixed step of the scale and vowels are twice as long as consonants, so
+   the word keeps nearly the same tune in every mood ([`words.py`](moodbox/engine/words.py)).
 5. **Drums.** Each mood has its own groove, from brushes to trap hats and a ticking clock. Packs add a
    percussion layer (triangle, congas, tambourine…).
 6. **Form.** Energy follows a curve: an arc, a build-up, or a break in the middle. Pack effects mark the
@@ -212,8 +219,10 @@ moodbox/
 │  ├─ instruments.py       synth instruments and drums
 │  ├─ sampler.py           sampled instruments from packs
 │  ├─ moods.py             scales, chords, progressions, moods
+│  ├─ words.py             a word or a nickname → melody
 │  └─ composer.py          building a track from a seed
 ├─ audio.py                mixer with crossfades and audio output
+├─ orders.py               connection to the chat order queue
 ├─ worker.py               composing in background processes
 ├─ export.py               WAV and MIDI
 ├─ midi.py                 tiny MIDI file writer

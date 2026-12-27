@@ -62,6 +62,8 @@ jobs:
           key: pack-sources-${{ hashFiles('tools/build_packs.py') }}
           restore-keys: pack-sources-
       - name: Build packs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python tools/build_packs.py --out dist/packs
       - name: Check every instrument plays
         run: |

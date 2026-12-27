@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 import zipfile
@@ -53,9 +54,21 @@ def fetch(url: str, cache: str) -> str:
     os.makedirs(cache, exist_ok=True)
     path = os.path.join(cache, urllib.parse.quote(url, safe="")[-180:])
     if not os.path.exists(path):
-        req = urllib.request.Request(url, headers=UA)
-        with urllib.request.urlopen(req, timeout=120) as r, open(path + ".part", "wb") as f:
-            shutil.copyfileobj(r, f)
+        headers = dict(UA)
+        token = os.environ.get("GITHUB_TOKEN")
+        if token and url.startswith("https://api.github.com/"):
+            headers["Authorization"] = f"Bearer {token}"  # anonymous API calls share one limit per CI address
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as r, \
+                        open(path + ".part", "wb") as f:
+                    shutil.copyfileobj(r, f)
+                break
+            except OSError as e:  # includes HTTP errors and timeouts
+                if attempt == 3 or getattr(e, "code", 0) == 404:
+                    raise
+                print(f"   ! {e}, trying again", flush=True)
+                time.sleep(5 * (attempt + 1))
         os.replace(path + ".part", path)
     return path
 
